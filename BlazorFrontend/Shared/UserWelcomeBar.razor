@@ -1,0 +1,39 @@
+@using BlazorFrontend.Services
+@inject IAuthService AuthService
+
+<div class="top-row px-4 auth">
+    @if (IsAuthInitialized)
+    {
+        @if (AuthService.IsAuthenticated && AuthService.CurrentUser != null)
+        {
+            <div class="user-welcome">
+                <span class="welcome-text">Вітаємо, </span>
+                <span class="user-name">@AuthService.CurrentUser.FirstName!</span>
+                @if (!string.IsNullOrEmpty(AuthService.CurrentUser.LlamaId))
+                {
+                    <span class="llama-id-badge">@AuthService.CurrentUser.LlamaId</span>
+                }
+                else
+                {
+                    <a href="/update-llamaid" class="set-llamaid-link">Встановити LlamaId</a>
+                }
+            </div>
+        }
+        else
+        {
+            <span class="welcome-text">Ласкаво просимо до Llama</span>
+        }
+    }
+    else
+    {
+        <span class="welcome-text">
+            <span class="spinner-border spinner-border-sm me-2"></span>
+            Завантаження...
+        </span>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public bool IsAuthInitialized { get; set; }
+}

@@ -1,0 +1,31 @@
+﻿.custom-alert {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 20px;
+    border-radius: 12px;
+    margin-bottom: 20px;
+    font-weight: 600;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.15);
+    color: white !important;
+    z-index: 9999;
+}
+
+.custom-alert-icon {
+    font-size: 1.4rem;
+    line-height: 1;
+}
+
+.custom-alert-text {
+    font-size: 0.95rem;
+    color: white !important;
+    word-break: break-word;
+}
+
+.custom-alert-success {
+    background-color: #2b9a47;
+}
+
+.custom-alert-danger {
+    background-color: #d93838;
+}

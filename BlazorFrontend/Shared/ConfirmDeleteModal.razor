@@ -1,0 +1,94 @@
+﻿@using BlazorFrontend.Models
+
+@if (IsVisible)
+{
+    <div class="modal-backdrop show" @onclick="OnClose">
+        <div class="delete-confirmation-modal" @onclick:stopPropagation="true">
+            <div class="modal-header modal-header-danger">
+                <h5 class="modal-title">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="me-2">
+                        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                        <line x1="12" y1="9" x2="12" y2="13"></line>
+                        <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                    </svg>
+                    @Title
+                </h5>
+                <button class="modal-close" @onclick="OnClose" disabled="@IsProcessing">×</button>
+            </div>
+            <div class="modal-body">
+                <div class="warning-icon">🗑️</div>
+                <p class="modal-text">@BodyText</p>
+                
+                <div class="delete-type-selection">
+                    <div class="delete-option @(deleteForEveryone ? "selected" : "")" @onclick="() => deleteForEveryone = true">
+                        <div class="option-icon">👥</div>
+                        <div class="option-content">
+                            <div class="option-title">@OptionForEveryoneTitle</div>
+                            <div class="option-description">@OptionForEveryoneDescription</div>
+                        </div>
+                        <div class="option-radio"><div class="radio-dot"></div></div>
+                    </div>
+                    
+                    <div class="delete-option @(!deleteForEveryone ? "selected" : "")" @onclick="() => deleteForEveryone = false">
+                        <div class="option-icon">👤</div>
+                        <div class="option-content">
+                            <div class="option-title">@OptionForMeTitle</div>
+                            <div class="option-description">@OptionForMeDescription</div>
+                        </div>
+                        <div class="option-radio"><div class="radio-dot"></div></div>
+                    </div>
+                </div>
+
+                <p class="modal-warning">
+                    @(deleteForEveryone ? WarningForEveryone : WarningForMe)
+                </p>
+            </div>
+            <div class="modal-footer modal-footer-centered">
+                <button class="btn btn-secondary" @onclick="OnClose" disabled="@IsProcessing">
+                    Скасувати
+                </button>
+                <button class="btn-delete-confirm" @onclick="() => OnConfirm.InvokeAsync(deleteForEveryone)" disabled="@IsProcessing">
+                    @if (IsProcessing)
+                    {
+                        <span class="spinner-border spinner-border-sm me-2"></span>
+                    }
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="me-2">
+                        <path d="M3 6h18m-2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                    </svg>
+                    @(deleteForEveryone ? ConfirmButtonForEveryoneText : ConfirmButtonForMeText)
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool IsVisible { get; set; }
+    [Parameter] public bool IsProcessing { get; set; }
+    [Parameter] public string Title { get; set; } = "Підтвердити видалення";
+    [Parameter] public RenderFragment? BodyText { get; set; }
+    
+    [Parameter] public string OptionForEveryoneTitle { get; set; } = "Видалити для всіх";
+    [Parameter] public string OptionForEveryoneDescription { get; set; } = "Дія незворотна.";
+    [Parameter] public string OptionForMeTitle { get; set; } = "Видалити для себе";
+    [Parameter] public string OptionForMeDescription { get; set; } = "Буде приховано тільки для вас.";
+    
+    [Parameter] public string WarningForEveryone { get; set; } = "Ця дія незворотня!";
+    [Parameter] public string WarningForMe { get; set; } = "Ця дія незворотня.";
+    
+    [Parameter] public string ConfirmButtonForEveryoneText { get; set; } = "Видалити для всіх";
+    [Parameter] public string ConfirmButtonForMeText { get; set; } = "Видалити для себе";
+    
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<bool> OnConfirm { get; set; }
+
+    private bool deleteForEveryone = true;
+
+    protected override void OnParametersSet()
+    {
+        if (IsVisible)
+        {
+            deleteForEveryone = true;
+        }
+    }
+}

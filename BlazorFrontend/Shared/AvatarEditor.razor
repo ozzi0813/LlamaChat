@@ -1,0 +1,268 @@
+﻿@using BlazorFrontend.Models
+@using BlazorFrontend.Services
+@using Microsoft.AspNetCore.Components.Forms
+@inject IAuthService AuthService
+@inject IJSRuntime JSRuntime
+@inject IUserProfileService UserProfileService
+
+<div class="profile-card">
+    <div class="avatar-section">
+        <div class="avatar-editor">
+            <div class="avatar-container">
+                @if (!string.IsNullOrEmpty(AuthService.CurrentUser?.AvatarPath))
+                {
+                    <div class="avatar-image">
+                        <img src="@UserProfileService.GetAvatarUrl(AuthService.CurrentUser.AvatarPath)"
+                             alt="Аватар"
+                             class="avatar-img" />
+                    </div>
+                }
+                else
+                {
+                    <div class="avatar-placeholder">
+                        <span class="avatar-initials">@Utils.GetInitials(AuthService.CurrentUser?.FirstName, AuthService.CurrentUser?.LastName)</span>
+                    </div>
+                }
+
+                <div class="avatar-actions">
+                    <button class="btn btn-sm btn-avatar-change"
+                            @onclick="OpenAvatarModal"
+                            disabled="@IsAvatarUploading">
+                        @if (IsAvatarUploading)
+                        {
+                            <span>Завантаження...</span>
+                        }
+                        else
+                        {
+                            <span>Змінити</span>
+                        }
+                    </button>
+
+                    @if (!string.IsNullOrEmpty(AuthService.CurrentUser?.AvatarPath))
+                    {
+                        <button class="btn btn-sm btn-avatar-remove"
+                                @onclick="RemoveAvatar"
+                                disabled="@IsAvatarUploading">
+                                Видалити
+                        </button>
+                    }
+                </div>
+
+                @if (IsAvatarUploading)
+                {
+                    <div class="avatar-upload-overlay">
+                        <div class="spinner-border spinner-border-sm text-light" role="status">
+                            <span class="visually-hidden">Завантаження...</span>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <div style="margin-top: 10px;">
+                <AlertMessage Message="@AvatarMessage" Type="@(AvatarMessageClass)" />
+            </div>
+            </div>
+    </div>
+</div>
+
+<div id="avatarModal" class="avatar-modal">
+    <div class="avatar-modal-content" @onclick:stopPropagation="true">
+        <button class="modal-close" @onclick="CloseAvatarModal" title="Закрити" disabled="@IsAvatarUploading">
+            ×
+        </button>
+
+        <div class="avatar-modal-header">
+            <h3 class="avatar-modal-title">
+                Змінити аватар
+            </h3>
+            <p class="avatar-modal-subtitle">Оберіть зображення з вашого пристрою</p>
+        </div>
+
+        <div class="avatar-upload-area" @onclick="OpenFilePicker">
+            <div class="upload-icon">
+                <i class="oi oi-cloud-upload"></i>
+            </div>
+            <div class="upload-text">Натисніть для вибору файлу</div>
+            <div class="upload-hint">PNG, JPG, GIF, WEBP до 5MB</div>
+            <button class="btn-upload-browse" disabled="@IsAvatarUploading">Обрати файл</button>
+        </div>
+
+        <InputFile OnChange="HandleFileSelected"
+                   accept=".jpg,.jpeg,.png,.gif,.webp"
+                   class="file-input-hidden"
+                   id="avatarFileInput" />
+
+        @if (HasAvatarPreview)
+        {
+            <div class="avatar-preview">
+                <div class="preview-title">Попередній перегляд:</div>
+                <img id="previewImage" class="preview-image" src="@AvatarPreviewUrl" alt="Попередній перегляд" />
+            </div>
+        }
+
+        <div class="avatar-modal-actions">
+            <button class="btn btn-confirm"
+                    @onclick="UploadAvatar"
+                    disabled="@(!HasAvatarPreview || IsAvatarUploading)">
+                @if (IsAvatarUploading)
+                {
+                    <span class="spinner-border spinner-border-sm" role="status"></span>
+                    <span> Завантаження...</span>
+                }
+                else
+                {
+                    <span>Завантажити</span>
+                }
+            </button>
+            <button class="btn btn-cancel" @onclick="CloseAvatarModal" disabled="@IsAvatarUploading">Скасувати</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public EventCallback OnAvatarChanged { get; set; }
+
+    private bool IsAvatarUploading { get; set; }
+    private string AvatarMessage { get; set; } = string.Empty;
+    private string AvatarMessageClass { get; set; } = "danger";
+    private bool HasAvatarPreview { get; set; }
+    private string AvatarPreviewUrl { get; set; } = string.Empty;
+    private IBrowserFile? SelectedAvatarFile { get; set; }
+    
+    private async Task OpenAvatarModal()
+    {
+        ResetAvatarModalState();
+        await JSRuntime.InvokeVoidAsync("openAvatarModal");
+    }
+
+    private async Task CloseAvatarModal()
+    {
+        await JSRuntime.InvokeVoidAsync("closeAvatarModal");
+        ResetAvatarModalState();
+    }
+
+    private void ResetAvatarModalState()
+    {
+        HasAvatarPreview = false;
+        AvatarPreviewUrl = string.Empty;
+        SelectedAvatarFile = null;
+        AvatarMessage = string.Empty;
+        StateHasChanged();
+    }
+
+    private async Task OpenFilePicker()
+    {
+        if (IsAvatarUploading) return;
+        await JSRuntime.InvokeVoidAsync("openFilePicker");
+    }
+
+    private async Task HandleFileSelected(InputFileChangeEventArgs e)
+    {
+        if (IsAvatarUploading) return;
+
+        var file = e.File;
+        if (file == null) return;
+
+        if (file.Size > 5 * 1024 * 1024)
+        {
+            ShowAvatarMessage("Розмір файлу не повинен перевищувати 5MB", "danger");
+            return;
+        }
+
+        var allowedTypes = new[] { "image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp" };
+        if (!allowedTypes.Contains(file.ContentType))
+        {
+            ShowAvatarMessage("Дозволені лише файли зображень: JPG, JPEG, PNG, GIF, WEBP", "danger");
+            return;
+        }
+
+        SelectedAvatarFile = file;
+        
+        try
+        {
+            var resizedFile = await file.RequestImageFileAsync(file.ContentType, 300, 300);
+            var buffer = new byte[resizedFile.Size];
+            await resizedFile.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024).ReadAsync(buffer);
+            AvatarPreviewUrl = $"data:{file.ContentType};base64,{Convert.ToBase64String(buffer)}";
+            HasAvatarPreview = true;
+            
+            ShowAvatarMessage("Файл обрано. Натисніть 'Завантажити' для підтвердження.", "success");
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            ShowAvatarMessage($"Помилка при обробці зображення: {ex.Message}", "danger");
+        }
+    }
+
+    private async Task UploadAvatar()
+    {
+        if (SelectedAvatarFile == null || IsAvatarUploading) return;
+
+        IsAvatarUploading = true;
+        AvatarMessage = "Завантаження аватару...";
+        StateHasChanged();
+
+        try
+        {
+            var result = await UserProfileService.UploadAvatarAsync(SelectedAvatarFile);
+            if (result.Success)
+            {
+                ShowAvatarMessage("Аватар успішно оновлено!", "success");
+                await OnAvatarChanged.InvokeAsync(); 
+                await CloseAvatarModal();
+            }
+            else
+            {
+                ShowAvatarMessage(result.Message ?? "Помилка при завантаженні аватара", "danger");
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowAvatarMessage($"Помилка: {ex.Message}", "danger");
+        }
+        finally
+        {
+            IsAvatarUploading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task RemoveAvatar()
+    {
+        if (IsAvatarUploading) return;
+
+        IsAvatarUploading = true;
+        AvatarMessage = "Видалення аватару...";
+        StateHasChanged();
+
+        try
+        {
+            var result = await UserProfileService.RemoveAvatarAsync();
+            if (result.Success)
+            {
+                ShowAvatarMessage("Аватар успішно видалено!", "success");
+                await OnAvatarChanged.InvokeAsync(); 
+            }
+            else
+            {
+                ShowAvatarMessage(result.Message ?? "Помилка при видаленні аватара", "danger");
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowAvatarMessage($"Помилка: {ex.Message}", "danger");
+        }
+        finally
+        {
+            IsAvatarUploading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void ShowAvatarMessage(string message, string type)
+    {
+        AvatarMessage = message;
+        AvatarMessageClass = type;
+    }
+}

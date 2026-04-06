@@ -1,0 +1,470 @@
+﻿.btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 14px 24px;
+    border: none;
+    border-radius: 12px;
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+    text-decoration: none;
+    min-height: 48px;
+    text-align: center;
+    flex-shrink: 0;
+    font-family: inherit;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.15);
+    transition: all 0.3s ease; 
+}
+
+    .btn:hover:not(:disabled) {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 15px rgba(0, 0, 0, 0.2);
+    }
+
+    .btn:focus-visible {
+        outline: 2px solid var(--primary-color);
+        outline-offset: 2px;
+    }
+
+    .btn:active:not(:disabled) {
+        transform: translateY(0);
+        box-shadow: 0 2px 5px rgba(0, 0, 0, 0.15);
+    }
+
+.btn-primary {
+    background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-dark) 100%);
+    color: white;
+    box-shadow: 0 4px 15px rgba(143, 168, 96, 0.3);
+}
+
+.btn-secondary {
+    background: linear-gradient(135deg, #6c757d 0%, #5a6268 100%);
+    color: white;
+    box-shadow: 0 4px 15px rgba(108, 117, 125, 0.3);
+}
+
+.btn-outline {
+    background: transparent;
+    border: 2px solid var(--primary-color);
+    color: var(--primary-color);
+    padding: 12px 22px;
+    font-weight: 700;
+    box-shadow: 0 3px 10px rgba(143, 168, 96, 0.2);
+}
+
+    .btn-outline:hover:not(:disabled) {
+        background: var(--primary-color);
+        color: white;
+    }
+
+.btn-sm {
+    padding: 10px 18px;
+    font-size: 0.9rem;
+    min-height: 40px;
+    border-radius: 10px;
+}
+
+.btn-success {
+    background: linear-gradient(135deg, #48bb78 0%, #38a169 100%);
+    color: white;
+    box-shadow: 0 4px 15px rgba(72, 187, 120, 0.3);
+}
+
+.btn-danger {
+    background: linear-gradient(135deg, #e53e3e 0%, #c53030 100%);
+    color: white;
+    box-shadow: 0 4px 15px rgba(229, 62, 62, 0.3);
+}
+
+.btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    transform: none !important;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1) !important;
+}
+
+.send-message-btn {
+    background: linear-gradient(135deg, var(--primary-color), var(--primary-dark));
+    color: white;
+    border: none;
+    border-radius: 20px;
+    padding: 10px 20px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-shadow: 0 4px 15px rgba(143, 168, 96, 0.3);
+    min-width: 110px;
+    min-height: 46px;
+    font-size: 0.95rem;
+}
+
+.send-icon {
+    font-size: 1.1rem;
+}
+
+.loading-spinner {
+    width: 20px;
+    height: 20px;
+    border: 2px solid transparent;
+    border-top: 2px solid white;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+}
+
+.btn-delete-chat {
+    background: transparent;
+    color: #dc3545;
+    border: 1.5px solid #dc3545;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 0.875rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 40px;
+    height: 40px;
+    position: relative;
+    overflow: hidden;
+    margin-right: 10px;
+}
+
+    .btn-delete-chat:hover:not(:disabled) {
+        background-color: #dc3545;
+        color: white;
+        border-color: #dc3545;
+    }
+
+.btn-delete-confirm {
+    background: linear-gradient(135deg, #dc3545 0%, #c82333 100%);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 24px;
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    box-shadow: 0 2px 8px rgba(220, 53, 69, 0.3);
+    min-width: 120px;
+}
+
+.delete-confirmation-modal {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: white;
+    border-radius: 16px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+    z-index: 1060;
+    min-width: 450px;
+    max-width: 500px;
+    border: 1px solid #e0e0e0;
+    overflow: hidden;
+}
+
+.modal-header-danger {
+    background: linear-gradient(135deg, #dc3545 0%, #c82333 100%);
+    color: white;
+    padding: 25px 30px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #c82333;
+}
+
+    .modal-header-danger .modal-title {
+        margin: 0;
+        font-weight: 700;
+        font-size: 1.3rem;
+        display: flex;
+        align-items: center;
+        color: white;
+    }
+
+    .modal-header-danger .modal-close {
+        background: rgba(255, 255, 255, 0.2);
+        border: none;
+        color: white;
+        font-size: 1.5rem;
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        backdrop-filter: blur(10px);
+    }
+
+        .modal-header-danger .modal-close:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+.delete-confirmation-modal .modal-body {
+    padding: 30px;
+    text-align: center;
+    background: linear-gradient(135deg, #fafafa 0%, #ffffff 100%);
+}
+
+.warning-icon {
+    font-size: 4rem;
+    margin-bottom: 1.5rem;
+    filter: grayscale(0.3);
+    opacity: 0.8;
+}
+
+.modal-text {
+    font-size: 1.1rem;
+    color: var(--text-primary);
+    margin-bottom: 1rem;
+    line-height: 1.5;
+    font-weight: 500;
+}
+
+.modal-warning {
+    font-size: 0.95rem;
+    color: #dc3545;
+    font-weight: 600;
+    line-height: 1.4;
+    background: rgba(220, 53, 69, 0.05);
+    padding: 12px 16px;
+    border-radius: 8px;
+    border-left: 4px solid #dc3545;
+    margin-top: 1rem;
+}
+
+.delete-type-selection {
+    margin: 2rem 0;
+}
+
+.delete-option {
+    display: flex;
+    align-items: flex-start;
+    padding: 20px;
+    border: 2px solid #e8e8e8;
+    border-radius: 12px;
+    margin-bottom: 12px;
+    cursor: pointer;
+    background: white;
+    gap: 15px;
+}
+
+    .delete-option.selected {
+        border-color: #dc3545;
+        background: linear-gradient(135deg, #fff5f5 0%, #ffe6e6 100%);
+        box-shadow: 0 4px 15px rgba(220, 53, 69, 0.15);
+    }
+
+.option-icon {
+    font-size: 2rem;
+    margin-top: 2px;
+}
+
+.option-content {
+    flex: 1;
+    text-align: left;
+}
+
+.option-title {
+    font-weight: 700;
+    color: var(--text-primary);
+    margin-bottom: 4px;
+    font-size: 1rem;
+}
+
+.option-description {
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    line-height: 1.4;
+}
+
+.option-radio {
+    width: 20px;
+    height: 20px;
+    border: 2px solid #ddd;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 4px;
+}
+
+.delete-option.selected .option-radio {
+    border-color: #dc3545;
+    background: #dc3545;
+}
+
+.radio-dot {
+    width: 8px;
+    height: 8px;
+    background: white;
+    border-radius: 50%;
+    opacity: 0;
+}
+
+.delete-option.selected .radio-dot {
+    opacity: 1;
+}
+
+.modal-footer-centered {
+    padding: 25px 30px;
+    border-top: 1px solid #e8e8e8;
+    display: flex;
+    justify-content: center;
+    gap: 15px;
+    background: white;
+}
+
+    .modal-footer-centered .btn-secondary {
+        background: linear-gradient(135deg, #6c757d 0%, #5a6268 100%);
+        color: white;
+        border: none;
+        border-radius: 8px;
+        padding: 10px 24px;
+        font-size: 0.95rem;
+        font-weight: 600;
+        cursor: pointer;
+        min-width: 120px;
+        box-shadow: 0 2px 8px rgba(108, 117, 125, 0.3);
+    }
+
+.modal-backdrop {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(0, 0, 0, 0.5);
+    z-index: 1051;
+    backdrop-filter: blur(2px);
+}
+
+.typing-indicator {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 5px;
+    font-size: 0.85rem;
+    color: var(--primary-color);
+    font-weight: 500;
+}
+
+.typing-dots {
+    display: flex;
+    gap: 3px;
+}
+
+    .typing-dots span {
+        width: 6px;
+        height: 6px;
+        background: var(--primary-color);
+        border-radius: 50%;
+        animation: typingBounce 1.4s ease-in-out infinite both;
+    }
+
+        .typing-dots span:nth-child(1) {
+            animation-delay: -0.32s;
+        }
+
+        .typing-dots span:nth-child(2) {
+            animation-delay: -0.16s;
+        }
+
+        .typing-dots span:nth-child(3) {
+            animation-delay: 0s;
+        }
+
+@keyframes typingBounce {
+    0%, 80%, 100% {
+        transform: scale(0.8);
+        opacity: 0.5;
+    }
+
+    40% {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+
+.typing-text {
+    font-style: italic;
+}
+
+.chat-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0;
+}
+
+.btn-manage-users {
+    background-color: transparent !important;
+    border: 2px solid var(--primary-color) !important;
+    color: var(--text-primary) !important;
+    padding: 8px 16px !important;
+    border-radius: 8px !important;
+    font-size: 0.9rem !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 6px !important;
+    min-height: auto !important;
+    box-shadow: none !important;
+    font-weight: 600 !important;
+    cursor: pointer !important;
+    height: 40px !important;
+    min-width: 180px !important;
+    text-align: left !important;
+}
+
+    .btn-manage-users:hover {
+        background-color: var(--primary-color) !important;
+        color: white !important;
+    }
+
+    .btn-manage-users::before {
+        content: "⚙";
+        font-size: 1rem;
+        display: inline-block;
+        gap: 4px !important;
+    }
+
+.btn-success,
+.btn-add {
+    background: linear-gradient(135deg, #48bb78 0%, #38a169 100%);
+    color: white;
+    box-shadow: 0 4px 15px rgba(72, 187, 120, 0.3);
+}
+
+.btn-chat {
+    background: linear-gradient(135deg, #4299e1 0%, #3182ce 100%);
+    color: white;
+    box-shadow: 0 4px 15px rgba(66, 153, 225, 0.4);
+}
+
+.btn-profile {
+    background: linear-gradient(135deg, #9f7aea 0%, #805ad5 100%);
+    color: white;
+    box-shadow: 0 4px 15px rgba(159, 122, 234, 0.4);
+}
+
+.btn-back {
+    background: linear-gradient(135deg, #718096 0%, #4a5568 100%);
+    color: white;
+    box-shadow: 0 4px 15px rgba(113, 128, 150, 0.4);
+}
+
+.btn-search {
+    background: linear-gradient(135deg, #48bb78 0%, #38a169 100%);
+    color: white;
+    box-shadow: 0 4px 15px rgba(72, 187, 120, 0.4);
+}

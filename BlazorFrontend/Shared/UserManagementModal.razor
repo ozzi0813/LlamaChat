@@ -1,0 +1,290 @@
+﻿@using BlazorFrontend.Models
+@using BlazorFrontend.Services
+@inject IChatService ChatService
+@inject ILogger<UserManagementModal> Logger
+@implements IDisposable
+
+@if (IsVisible && SelectedChat != null)
+{
+    <div class="modal-backdrop show" @onclick="CloseModal">
+        <div class="user-management-modal" @onclick:stopPropagation="true">
+            <div class="modal-header">
+                <h5 class="modal-title">Керування учасниками чату</h5>
+                <button class="modal-close" @onclick="CloseModal">×</button>
+            </div>
+
+            <div class="modal-body">
+                <div class="modal-content">
+                    <div class="modal-search-section">
+                        <div class="modal-search-title">Додати користувача</div>
+                        <div class="modal-search-input">
+                            <input @bind="searchTerm"
+                                   @oninput="HandleSearchInputChanged"
+                                   class="form-control"
+                                   placeholder="Пошук за email, ім'ям, прізвищем або LlamaId..." />
+                            @if (isSearching)
+                            {
+                                <div class="modal-search-loading">Пошук...</div>
+                            }
+                        </div>
+
+                        @if (searchResults.Any() && !string.IsNullOrWhiteSpace(searchTerm))
+                        {
+                            <div class="modal-search-results">
+                                @foreach (var user in searchResults)
+                                {
+                                    <div class="modal-search-result">
+                                        <div class="modal-user-info">
+                                            <div class="modal-user-name">@user.FirstName @user.LastName</div>
+                                            <div class="modal-user-email">@user.Email</div>
+                                            @if (!string.IsNullOrEmpty(user.LlamaId))
+                                            {
+                                                <div class="modal-user-llamaid">LlamaId: @user.LlamaId</div>
+                                            }
+                                        </div>
+                                        <button class="modal-btn-add"
+                                                @onclick="() => AddUserToChat(user.Id)"
+                                                disabled="@isAddingUser">
+                                            @if (isAddingUser)
+                                            {
+                                                <span class="spinner-border spinner-border-sm me-1"></span>
+                                            }
+                                            Додати
+                                        </button>
+                                    </div>
+                                }
+                            </div>
+                        }
+                        else if (!string.IsNullOrWhiteSpace(searchTerm) && searchTerm.Length >= 2)
+                        {
+                            <div class="modal-no-results">
+                                Користувачів не знайдено
+                            </div>
+                        }
+                    </div>
+
+                    <div class="modal-users-section">
+                        <div class="modal-users-title">Учасники чату</div>
+                        
+                        @if (isLoadingUsers)
+                        {
+                            <div class="loading">Завантаження...</div>
+                        }
+                        else if (!chatUsers.Any())
+                        {
+                            <div class="modal-empty-state">
+                                <div>Немає учасників</div>
+                                <div class="text-muted mt-2">Додайте першого учасника</div>
+                            </div>
+                        }
+                        else
+                        {
+                            @foreach (var user in chatUsers)
+                            {
+                                <div class="modal-user-item">
+                                    <div class="modal-user-info">
+                                        <div class="modal-user-name">
+                                            @user.FirstName @user.LastName
+                                            @if (user.IsCurrentUser)
+                                            {
+                                                <span class="modal-user-badge">Ви</span>
+                                            }
+                                        </div>
+                                        <div class="modal-user-email">@user.Email</div>
+                                        <div class="modal-user-joined">Приєднався: @user.JoinedAt.ToString("dd.MM.yyyy")</div>
+                                    </div>
+                                    @if (!user.IsCurrentUser)
+                                    {
+                                        <div class="modal-user-actions">
+                                            <button class="modal-btn-remove btn btn-danger btn-sm"
+                                                @onclick="() => RemoveUserFromChat(user.UserId)"
+                                                disabled="@isRemovingUser"
+                                                style="min-width: 80px; height: 32px;">
+                                                @if (isRemovingUser)
+                                                {
+                                                    <span class="spinner-border spinner-border-sm me-1"></span>
+                                                }
+                                                Видалити
+                                            </button>
+                                        </div>
+                                }
+                                </div>
+                            }
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool IsVisible { get; set; }
+    [Parameter] public ChatResponse? SelectedChat { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnUsersChanged { get; set; }
+
+    private List<ChatUserDetail> chatUsers = new();
+    private List<UserSearchResponse> searchResults = new();
+    private string searchTerm = string.Empty;
+    
+    private bool isLoadingUsers = false;
+    private bool isSearching = false;
+    private bool isAddingUser = false;
+    private bool isRemovingUser = false;
+    
+    private System.Threading.Timer? searchTimer;
+
+    protected override void OnInitialized()
+    {
+        searchTimer = new System.Threading.Timer(async _ =>
+        {
+            await InvokeAsync(async () =>
+            {
+                if (searchTerm.Length >= 2)
+                {
+                    await PerformSearch();
+                }
+                else
+                {
+                    searchResults.Clear();
+                    StateHasChanged();
+                }
+            });
+        }, null, 500, Timeout.Infinite);
+    }
+    
+    protected override async Task OnParametersSetAsync()
+    {
+        if (IsVisible && SelectedChat != null)
+        {
+            await LoadChatUsers();
+        }
+        else
+        {
+            chatUsers.Clear();
+            searchResults.Clear();
+            searchTerm = string.Empty;
+        }
+    }
+
+    private async Task LoadChatUsers()
+    {
+        if (SelectedChat == null) return;
+
+        try
+        {
+            isLoadingUsers = true;
+            StateHasChanged();
+            
+            chatUsers = await ChatService.GetChatUsersAsync(SelectedChat.Id);
+        }
+        catch (Exception ex)
+        {
+            Logger?.LogError(ex, "Помилка завантаження учасників");
+            chatUsers = new List<ChatUserDetail>();
+        }
+        finally
+        {
+            isLoadingUsers = false;
+            StateHasChanged();
+        }
+    }
+
+    private void HandleSearchInputChanged(ChangeEventArgs e)
+    {
+        searchTerm = e.Value?.ToString() ?? "";
+        searchTimer?.Change(500, Timeout.Infinite);
+    }
+
+    private async Task PerformSearch()
+    {
+        if (SelectedChat == null) return;
+
+        isSearching = true;
+        StateHasChanged();
+
+        try
+        {
+            searchResults = await ChatService.SearchUsersAsync(searchTerm, SelectedChat.Id);
+        }
+        catch (Exception ex)
+        {
+            Logger?.LogError(ex, "Помилка пошуку");
+            searchResults = new List<UserSearchResponse>();
+        }
+        finally
+        {
+            isSearching = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task AddUserToChat(string userId)
+    {
+        if (SelectedChat == null) return;
+
+        isAddingUser = true;
+        StateHasChanged();
+
+        try
+        {
+            var request = new AddUserToChatRequest { ChatId = SelectedChat.Id, UserId = userId };
+            var result = await ChatService.AddUserToChatAsync(request);
+            if (result.Success)
+            {
+                searchTerm = string.Empty;
+                searchResults.Clear();
+                await LoadChatUsers();
+                await OnUsersChanged.InvokeAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger?.LogError(ex, "Помилка при додаванні користувача");
+        }
+        finally
+        {
+            isAddingUser = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task RemoveUserFromChat(string userId)
+    {
+        if (SelectedChat == null) return;
+
+        isRemovingUser = true;
+        StateHasChanged();
+
+        try
+        {
+            var result = await ChatService.RemoveUserFromChatAsync(SelectedChat.Id, userId);
+            if (result.Success)
+            {
+                await LoadChatUsers();
+                await OnUsersChanged.InvokeAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger?.LogError(ex, "Помилка при видаленні користувача");
+        }
+        finally
+        {
+            isRemovingUser = false;
+            StateHasChanged();
+        }
+    }
+    
+    private async Task CloseModal()
+    {
+        if (isAddingUser || isRemovingUser) return;
+        await OnClose.InvokeAsync();
+    }
+    
+    public void Dispose()
+    {
+        searchTimer?.Dispose();
+    }
+}

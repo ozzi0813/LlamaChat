@@ -1,0 +1,327 @@
+﻿@using BlazorFrontend.Models
+@using BlazorFrontend.Services
+@using Microsoft.AspNetCore.Components.Forms
+@inject IChatService ChatService
+@inject ILogger<ChatSettingsModal> Logger
+
+@if (IsVisible && SelectedChat != null)
+{
+    <div class="modal-backdrop show" @onclick="CloseModal">
+        <div class="user-management-modal chat-settings-modal" @onclick:stopPropagation="true">
+
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <span>⚙️</span>
+                    Налаштування чату
+                </h5>
+                <button class="modal-close" @onclick="CloseModal">×</button>
+            </div>
+
+            <div class="modal-body">
+                <div class="modal-content">
+                    <div class="chat-settings-section">
+                        <div class="section-title">
+                            <span>📝</span>
+                            Основна інформація
+                        </div>
+                        <div class="chat-settings-form">
+                            <div class="form-group">
+                                <label class="form-label">Назва чату</label>
+                                <input @bind="chatSettings.Name" class="form-control" placeholder="Введіть назву чату" />
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Опис чату</label>
+                                <textarea @bind="chatSettings.Description" class="form-control form-textarea" placeholder="Введіть опис чату (необов'язково)"></textarea>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="chat-settings-section">
+                        <div class="section-title">
+                            <span>🖼️</span>
+                            Заставка чату
+                        </div>
+
+                        @if (isUploadingWallpaper)
+                        {
+                            <LoadingSpinner Text="Завантаження..." />
+                        }
+                        else
+                        {
+                            <div class="wallpaper-upload-area @(isDragOver ? "dragover" : "")">
+                                <InputFile OnChange="OnInputFileChanged" class="wallpaper-input-file"
+                                           id="settingsFileInput"
+                                           accept="image/jpeg, image/png, image/gif, image/webp"
+                                           @ondragenter="() => isDragOver = true"
+                                           @ondragleave="() => isDragOver = false" />
+
+                                <label for="settingsFileInput" class="wallpaper-upload-content-label">
+                                    <div class="wallpaper-upload-icon">📁</div>
+                                    <div class="wallpaper-upload-text">Завантажити заставку</div>
+                                    <div class="wallpaper-upload-hint">
+                                        Перетягніть файл сюди або клікніть для вибору<br />
+                                        Підтримуються: JPG, PNG, GIF, WEBP (до 10MB)
+                                    </div>
+                                </label>
+                            </div>
+
+                            <div class="wallpaper-actions-settings">
+                                <label for="settingsFileInput" class="btn btn-secondary btn-sm">
+                                    <span>🖼️</span> 
+                                    @(newWallpaperPreviewUrl != null || !string.IsNullOrEmpty(SelectedChat.WallpaperPath) ? "Обрати інший" : "Обрати файл")
+                                </label>
+                                @if (newWallpaperPreviewUrl != null || !string.IsNullOrEmpty(SelectedChat.WallpaperPath))
+                                {
+                                    <button type="button" class="btn btn-danger btn-sm" @onclick="HandleRemoveClick">
+                                        <span>🗑️</span> 
+                                        @(newWallpaperPreviewUrl != null ? "Скасувати вибір" : "Видалити заставку")
+                                    </button>
+                                }
+                            </div>
+
+                            <div class="mt-3">
+                                <AlertMessage Message="@uploadStatus" Type="@uploadStatusType" />
+                            </div>
+
+                            @if (newWallpaperPreviewUrl != null)
+                            {
+                                <div class="wallpaper-preview mt-3">
+                                    <img src="@newWallpaperPreviewUrl" class="wallpaper-preview-image" alt="Нова заставка (попередній перегляд)" />
+                                </div>
+                            }
+                            else if (!string.IsNullOrEmpty(SelectedChat.WallpaperPath))
+                            {
+                                <div class="wallpaper-preview mt-3">
+                                    <img src="@(apiBaseUrl + SelectedChat.WallpaperPath)" class="wallpaper-preview-image" alt="Поточна заставка" />
+                                </div>
+                            }
+                            }
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseModal" disabled="@isSavingSettings">
+                    Скасувати
+                </button>
+                <button class="btn btn-primary" @onclick="SaveChatSettings" disabled="@isSavingSettings">
+                    @if (isSavingSettings)
+                    {
+                        <span class="spinner-border spinner-border-sm me-2"></span>
+                    }
+                    else
+                    {
+                        <span>💾</span>
+                    }
+                    Зберегти зміни
+                </button>
+            </div>
+
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool IsVisible { get; set; }
+    [Parameter] public ChatResponse? SelectedChat { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnChatUpdated { get; set; }
+
+    private UpdateChatRequest chatSettings = new();
+    private bool isSavingSettings = false;
+    private bool isUploadingWallpaper = false;
+    private bool isDragOver = false;
+    private string uploadStatus = string.Empty;
+    private string uploadStatusType = "info";
+    private string apiBaseUrl = "http://localhost:5000";
+
+    private string? newWallpaperPreviewUrl = null;
+    private IBrowserFile? selectedWallpaperFile = null;
+    private byte[]? selectedWallpaperData = null;
+    private bool removeCurrentWallpaper = false;
+
+    protected override void OnParametersSet()
+    {
+        if (IsVisible && SelectedChat != null)
+        {
+            chatSettings = new UpdateChatRequest
+            {
+                Name = SelectedChat.Name,
+                Description = SelectedChat.Description
+            };
+            ClearPreviewState();
+        }
+    }
+
+    private async Task SaveChatSettings()
+    {
+        if (SelectedChat == null) return;
+
+        isSavingSettings = true;
+        StateHasChanged();
+
+        try
+        {
+            var settingsResult = await ChatService.UpdateChatSettingsAsync(SelectedChat.Id, chatSettings);
+            
+            if (!settingsResult.Success)
+            {
+                throw new Exception(settingsResult.Message ?? "Помилка оновлення налаштувань");
+            }
+
+            if (selectedWallpaperFile != null && selectedWallpaperData != null)
+            {
+                await UploadNewWallpaperAsync();
+            }
+            else if (removeCurrentWallpaper)
+            {
+                await RemoveWallpaperFromServer();
+            }
+
+            await OnChatUpdated.InvokeAsync();
+            await CloseModal();
+        }
+        catch (Exception ex)
+        {
+            Logger?.LogError(ex, "Помилка збереження налаштувань чату");
+            uploadStatus = $"Помилка: {ex.Message}";
+            uploadStatusType = "error";
+        }
+        finally
+        {
+            isSavingSettings = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task OnInputFileChanged(InputFileChangeEventArgs e)
+    {
+        isDragOver = false;
+        var file = e.File;
+        if (file == null) return;
+
+        ClearPreviewState();
+
+        try
+        {
+            var allowedTypes = new[] { "image/jpeg", "image/png", "image/gif", "image/webp" };
+            if (!allowedTypes.Contains(file.ContentType))
+            {
+                throw new InvalidOperationException("Непідтримуваний тип файлу. Дозволені: JPG, PNG, GIF, WEBP");
+            }
+
+            if (file.Size > 10 * 1024 * 1024) 
+            {
+                throw new InvalidOperationException("Файл занадто великий. Максимальний розмір: 10MB");
+            }
+
+            selectedWallpaperFile = file;
+
+            var imageStream = file.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024);
+            var memoryStream = new MemoryStream();
+            await imageStream.CopyToAsync(memoryStream);
+            
+            selectedWallpaperData = memoryStream.ToArray();
+            
+            // Створюємо URL для прев'ю
+            var imageData = Convert.ToBase64String(selectedWallpaperData);
+            newWallpaperPreviewUrl = $"data:{file.ContentType};base64,{imageData}";
+            
+            uploadStatus = "Файл готовий до завантаження. Натисніть 'Зберегти зміни'.";
+            uploadStatusType = "success";
+        }
+        catch (Exception ex)
+        {
+            Logger?.LogError(ex, "Помилка читання файлу");
+            uploadStatus = $"Помилка читання файлу: {ex.Message}";
+            uploadStatusType = "error";
+            ClearPreviewState();
+        }
+        finally
+        {
+            StateHasChanged();
+        }
+    }
+    
+    private void HandleRemoveClick()
+    {
+        if (newWallpaperPreviewUrl != null)
+        {
+            ClearPreviewState();
+            uploadStatus = "Вибір скасовано.";
+            uploadStatusType = "info";
+        }
+        else if (!string.IsNullOrEmpty(SelectedChat?.WallpaperPath))
+        {
+
+            removeCurrentWallpaper = true;
+            uploadStatus = "Заставка буде видалена після збереження.";
+            uploadStatusType = "info";
+            
+            SelectedChat.WallpaperPath = null; 
+        }
+    }
+
+    private async Task UploadNewWallpaperAsync()
+    {
+        if (SelectedChat == null || selectedWallpaperFile == null || selectedWallpaperData == null) return;
+        
+        isUploadingWallpaper = true; 
+        StateHasChanged();
+
+        try
+        {
+            var stream = new MemoryStream(selectedWallpaperData);
+            var result = await ChatService.UploadChatWallpaperAsync(SelectedChat.Id, stream, selectedWallpaperFile.Name);
+            
+            if (!result.Success)
+            {
+                throw new Exception(result.Message ?? "Не вдалося завантажити заставку");
+            }
+        }
+        finally
+        {
+            isUploadingWallpaper = false;
+            StateHasChanged();
+        }
+    }
+    private async Task RemoveWallpaperFromServer()
+    {
+        if (SelectedChat == null) return;
+
+        isUploadingWallpaper = true;
+        StateHasChanged();
+
+        try
+        {
+            var result = await ChatService.RemoveChatWallpaperAsync(SelectedChat.Id);
+            
+            if (!result.Success)
+            {
+                throw new Exception(result.Message ?? "Не вдалося видалити заставку");
+            }
+        }
+        finally
+        {
+            isUploadingWallpaper = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task CloseModal()
+    {
+        if (isSavingSettings || isUploadingWallpaper) return;
+        ClearPreviewState();
+        await OnClose.InvokeAsync();
+    }
+
+    private void ClearPreviewState()
+    {
+        selectedWallpaperFile = null;
+        selectedWallpaperData = null;
+        newWallpaperPreviewUrl = null;
+        uploadStatus = string.Empty;
+        isDragOver = false;
+        removeCurrentWallpaper = false;
+    }
+}

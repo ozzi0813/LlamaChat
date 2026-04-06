@@ -1,0 +1,237 @@
+﻿.nav-scrollable {
+    padding: 15px 0;
+}
+
+.nav-item {
+    margin-bottom: 2px;
+}
+
+.nav-link {
+    color: var(--text-primary);
+    padding: 16px 25px;
+    text-decoration: none;
+    display: flex;
+    align-items: center;
+    border-left: 4px solid transparent;
+    transition: all 0.3s ease;
+    font-size: 1rem;
+    font-weight: 700;
+    background: transparent;
+}
+
+    .nav-link:hover {
+        background: linear-gradient(135deg, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0.2) 100%);
+        border-left: 4px solid var(--primary-color);
+        transform: translateX(5px);
+    }
+
+    .nav-link.active {
+        background: linear-gradient(135deg, rgba(255, 255, 255, 0.3) 0%, rgba(255, 255, 255, 0.1) 100%);
+        border-left: 4px solid var(--primary-color);
+        font-weight: 800;
+        box-shadow: inset 0 0 20px rgba(143, 168, 96, 0.1);
+    }
+
+.logo-container {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 52px;
+    height: 52px;
+    margin-right: 15px;
+    flex-shrink: 0;
+    background: linear-gradient(135deg, #9fbb72 0%, #8fa860 100%);
+    border-radius: 12px;
+    padding: 4px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    border: 2px solid rgba(255, 255, 255, 0.3);
+}
+
+.llama-logo-img {
+    width: 130%;
+    height: 130%;
+    object-fit: contain;
+    border-radius: 8px;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    filter: brightness(1.1) contrast(1.1);
+}
+
+.navbar-brand:hover .llama-logo-img {
+    transform: scale(1.1);
+    filter: brightness(1.2) contrast(1.2);
+}
+
+.brand-text {
+    color: white;
+    font-weight: 900;
+    font-size: 1.5rem;
+    letter-spacing: -0.5px;
+    white-space: nowrap;
+    text-shadow: 0 3px 8px rgba(0, 0, 0, 0.3);
+    transition: all 0.3s ease;
+}
+
+.navbar-brand:hover .brand-text {
+    text-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+    transform: translateY(-1px);
+}
+
+.navbar-brand {
+    display: flex !important;
+    align-items: center !important;
+    gap: 12px;
+    padding: 8px 0;
+    text-decoration: none;
+    transition: all 0.3s ease;
+}
+
+    .navbar-brand:hover {
+        transform: translateY(-2px);
+    }
+
+.user-welcome {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: nowrap;
+    white-space: nowrap;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.welcome-text {
+    color: var(--text-primary);
+    font-weight: 700;
+    font-size: 1rem;
+    white-space: nowrap;
+}
+
+.user-name {
+    color: var(--text-primary);
+    font-weight: 700;
+    font-size: 1rem;
+    white-space: nowrap;
+}
+
+.llama-id-badge {
+    background: linear-gradient(135deg, #9fbb72 0%, #8fa860 100%);
+    color: white;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 0.9rem;
+    font-weight: 700;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+    white-space: nowrap;
+}
+
+.set-llamaid-link {
+    color: #8fa860;
+    font-size: 0.9rem;
+    font-weight: 700;
+    text-decoration: none;
+    padding: 4px 10px;
+    border: 2px solid #8fa860;
+    border-radius: 12px;
+    transition: all 0.3s ease;
+    white-space: nowrap;
+}
+
+    .set-llamaid-link:hover {
+        background: #8fa860;
+        color: white;
+        text-decoration: none;
+        transform: translateY(-1px);
+        box-shadow: 0 3px 8px rgba(143, 168, 96, 0.3);
+    }
+
+a {
+    color: #8fa860;
+    text-decoration: none;
+    font-weight: 700;
+    transition: all 0.3s ease;
+    font-size: 1rem;
+}
+
+    a:hover {
+        color: #7a9552;
+        text-decoration: underline;
+        transform: translateY(-1px);
+    }
+
+.logout-link {
+    color: #dc3545 !important;
+    border-left: 4px solid transparent !important;
+}
+
+    .logout-link:hover {
+        color: #c82333 !important;
+        background: linear-gradient(135deg, rgba(220, 53, 69, 0.1) 0%, rgba(220, 53, 69, 0.05) 100%) !important;
+        border-left-color: #dc3545 !important;
+    }
+
+.nav-link .oi {
+    width: 1.3rem;
+    margin-right: 12px;
+    font-size: 1.1rem;
+}
+
+@media (max-width: 768px) {
+    .user-welcome {
+        flex-direction: row;
+        align-items: center;
+        gap: 6px;
+        font-size: 0.9rem;
+    }
+
+    .welcome-text, .user-name {
+        font-size: 0.9rem;
+        font-weight: 700;
+    }
+
+    .llama-id-badge {
+        font-size: 0.8rem;
+        padding: 3px 8px;
+    }
+
+    .nav-link {
+        padding: 14px 20px;
+        font-size: 0.95rem;
+    }
+
+    .logo-container {
+        width: 46px;
+        height: 46px;
+        margin-right: 10px;
+    }
+
+    .brand-text {
+        font-size: 1.35rem;
+    }
+}
+
+@media (max-width: 480px) {
+    .user-welcome {
+        font-size: 0.85rem;
+        gap: 4px;
+    }
+
+    .welcome-text, .user-name {
+        font-size: 0.85rem;
+    }
+
+    .llama-id-badge {
+        font-size: 0.75rem;
+        padding: 2px 6px;
+    }
+
+    .logo-container {
+        width: 42px;
+        height: 42px;
+        margin-right: 6px;
+    }
+
+    .brand-text {
+        font-size: 1.25rem;
+    }
+}

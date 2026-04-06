@@ -1,0 +1,65 @@
+﻿@page "/profile"
+@using BlazorFrontend.Models
+@using BlazorFrontend.Services
+@inject IAuthService AuthService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Мій профіль - Llama</PageTitle>
+
+<div class="profile-page-wrapper">
+    <div class="profile-page">
+        <div class="page-header">
+            <h1 class="page-title">Мій профіль</h1>
+            <p class="page-subtitle">Керуйте своїми особистими даними</p>
+        </div>
+
+        @if (!isInitialized)
+        {
+            <LoadingSpinner />
+        }
+        else if (AuthService.CurrentUser == null)
+        {
+            <div class="alert alert-warning">
+                <h4>Не вдалося завантажити профіль</h4>
+                <p>Будь ласка, увійдіть знову в систему.</p>
+                <button class="btn btn-primary" @onclick="NavigateToLogin">Увійти</button>
+            </div>
+        }
+        else
+        {
+            <div class="profile-container">
+                <div class="row">
+                    <div class="col-md-4">
+                        <AvatarEditor OnAvatarChanged="ReloadUserData" />
+                        <ProfileInfoCard User="AuthService.CurrentUser" />
+                    </div>
+
+                    <div class="col-md-8">
+                        <ProfileEditForm OnProfileUpdated="ReloadUserData" />
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private bool isInitialized = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await AuthService.EnsureInitializedAsync();
+        isInitialized = true;
+    }
+
+    private async Task ReloadUserData()
+    {
+        await AuthService.ReloadUserAsync();
+        StateHasChanged();
+    }
+
+    private void NavigateToLogin()
+    {
+        NavigationManager.NavigateTo("/login");
+    }
+}

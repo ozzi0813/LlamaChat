@@ -1,0 +1,263 @@
+﻿@page "/create-chat"
+@using BlazorFrontend.Models
+@using BlazorFrontend.Services
+@using Microsoft.AspNetCore.Components.Forms
+@inject IAuthService AuthService
+@inject IChatService ChatService
+@inject NavigationManager Navigation
+@inject IJSRuntime JSRuntime
+
+<div class="auth-container">
+    <div class="auth-form compact-form createchat-page">
+        <h3 class="auth-title">Створити чат</h3>
+        
+        <EditForm Model="createModel" OnValidSubmit="HandleCreateChat">
+            <DataAnnotationsValidator />
+            
+            <div class="form-group">
+                <label class="form-label">Назва чату *</label>
+                <InputText @bind-Value="createModel.Name" class="form-control" 
+                           placeholder="Введіть назву чату" />
+                <ValidationMessage For="@(() => createModel.Name)" />
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Опис чату</label>
+                <InputText @bind-Value="createModel.Description" class="form-control" 
+                           placeholder="Введіть опис чату (необов'язково)" />
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Заставка чату</label>
+                
+                <div class="wallpaper-upload-area @(isDragOver ? "dragover" : "")">
+                    <InputFile OnChange="HandleFileSelected" class="wallpaper-input-file" 
+                               id="createChatFileInput"
+                               accept="image/jpeg, image/png, image/gif, image/webp" 
+                               @ondragenter="() => isDragOver = true"
+                               @ondragleave="() => isDragOver = false" />
+                    
+                    @if (wallpaperPreviewUrl != null)
+                    {
+                        <div class="wallpaper-preview-image-container">
+                            <img src="@wallpaperPreviewUrl" class="wallpaper-preview-image" alt="Попередній перегляд" />
+                        </div>
+                    }
+                    else
+                    {
+                        <label for="createChatFileInput" class="wallpaper-upload-content-label">
+                            <div class="wallpaper-upload-icon">📁</div>
+                            <div class="wallpaper-upload-text">Завантажити заставку</div>
+                            <div class="wallpaper-upload-hint">
+                                Перетягніть файл сюди або клікніть для вибору<br>
+                                Підтримуються: JPG, PNG, GIF, WEBP (до 10MB)
+                            </div>
+                        </label>
+                    }
+                </div>
+
+                <div class="wallpaper-actions-create">
+                    @if (wallpaperPreviewUrl != null)
+                    {
+                        <label for="createChatFileInput" class="btn btn-secondary btn-sm">
+                            <span style="pointer-events: none;">🖼️</span>
+                            <span style="pointer-events: none;">Обрати інший</span>
+                        </label>
+                        <button type="button" class="btn btn-danger btn-sm" @onclick="RemoveWallpaperPreview">
+                            <span style="pointer-events: none;">🗑️</span>
+                            <span style="pointer-events: none;">Видалити</span>
+                        </button>
+                    }
+                    </div>
+                
+                @if (!string.IsNullOrEmpty(uploadStatus))
+                {
+                    <div class="upload-status @uploadStatusType mt-2">
+                        @uploadStatus
+                    </div>
+                }
+            </div>
+            @if (!string.IsNullOrEmpty(successMessage))
+            {
+                <div class="alert alert-success">@successMessage</div>
+            }
+            
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="alert alert-danger">@errorMessage</div>
+            }
+            
+            <button type="submit" class="btn btn-primary w-100" disabled="@isLoading">
+                @if (isLoading)
+                {
+                    <span class="spinner-border spinner-border-sm me-2" style="pointer-events: none;"></span>
+                }
+                <span style="pointer-events: none;">💬</span>
+                <span style="pointer-events: none;">Створити чат</span>
+            </button>
+        </EditForm>
+    </div>
+</div>
+
+@code {
+    private CreateChatRequest createModel = new();
+    private string successMessage = string.Empty;
+    private string errorMessage = string.Empty;
+    private bool isLoading = false;
+    
+    private bool isDragOver = false;
+    private string uploadStatus = string.Empty;
+    private string uploadStatusType = "info";
+    private string? wallpaperPreviewUrl = null;
+    private IBrowserFile? selectedWallpaperFile = null;
+    private byte[]? selectedWallpaperData = null;
+
+    protected override Task OnInitializedAsync()
+    {
+        if (!AuthService.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/login");
+        }
+        return Task.CompletedTask;
+    }
+
+    private async Task HandleCreateChat()
+    {
+        isLoading = true;
+        successMessage = string.Empty;
+        errorMessage = string.Empty;
+        StateHasChanged();
+
+        try
+        {
+            var result = await ChatService.CreateChatAsync(createModel);
+            
+            if (result.Success)
+            {
+                if (selectedWallpaperFile != null && selectedWallpaperData != null)
+                {
+                    var chatId = await GetChatIdFromResponse(result);
+                    if (chatId.HasValue)
+                    {
+                        await UploadWallpaperForNewChat(chatId.Value);
+                    }
+                }
+                
+                successMessage = "Чат успішно створено!";
+                await Task.Delay(1000);
+                Navigation.NavigateTo("/chats");
+            }
+            else
+            {
+                errorMessage = result.Message ?? "Помилка при створенні чату";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Сталася помилка: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleFileSelected(InputFileChangeEventArgs e)
+    {
+        isDragOver = false;
+        var file = e.File;
+
+        if (file == null) return;
+
+        selectedWallpaperFile = null;
+        selectedWallpaperData = null;
+        wallpaperPreviewUrl = null;
+        uploadStatus = string.Empty;
+
+        try
+        {
+            var allowedTypes = new[] { "image/jpeg", "image/png", "image/gif", "image/webp" };
+            if (!allowedTypes.Contains(file.ContentType))
+            {
+                uploadStatus = "Непідтримуваний тип файлу. Дозволені: JPG, PNG, GIF, WEBP";
+                uploadStatusType = "error";
+                StateHasChanged();
+                return;
+            }
+
+            if (file.Size > 10 * 1024 * 1024)
+            {
+                uploadStatus = "Файл занадто великий. Максимальний розмір: 10MB";
+                uploadStatusType = "error";
+                StateHasChanged();
+                return;
+            }
+
+            selectedWallpaperFile = file;
+            
+            var imageStream = file.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024);
+            var memoryStream = new MemoryStream();
+            await imageStream.CopyToAsync(memoryStream);
+            
+            selectedWallpaperData = memoryStream.ToArray(); 
+            
+            var imageData = Convert.ToBase64String(selectedWallpaperData);
+            wallpaperPreviewUrl = $"data:{file.ContentType};base64,{imageData}";
+            
+            uploadStatus = "Файл успішно вибрано";
+            uploadStatusType = "success";
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            uploadStatus = $"Помилка: {ex.Message}";
+            uploadStatusType = "error";
+            selectedWallpaperFile = null;
+            selectedWallpaperData = null; 
+            StateHasChanged();
+        }
+    }
+
+    private void RemoveWallpaperPreview()
+    {
+        selectedWallpaperFile = null;
+        wallpaperPreviewUrl = null;
+        uploadStatus = string.Empty;
+        selectedWallpaperData = null;
+        StateHasChanged();
+    }
+
+    private async Task<int?> GetChatIdFromResponse(ApiResponse response)
+    {
+        try
+        {
+            var chats = await ChatService.GetMyChatsAsync();
+            return chats.OrderByDescending(c => c.CreatedAt).FirstOrDefault()?.Id;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async Task UploadWallpaperForNewChat(int chatId)
+    {
+        if (selectedWallpaperFile == null || selectedWallpaperData == null) return;
+
+        try
+        {
+            var stream = new MemoryStream(selectedWallpaperData);
+            var result = await ChatService.UploadChatWallpaperAsync(chatId, stream, selectedWallpaperFile.Name);
+            
+            if (!result.Success)
+            {
+                Console.WriteLine($"Помилка завантаження заставки: {result.Message}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Помилка завантаження заставки: {ex.Message}");
+        }
+    }
+}

@@ -1,0 +1,17 @@
+﻿<div class="empty-state" style="display: flex; flex-direction: column; align-items: center; text-align: center; padding: 8rem 1rem;">
+    <div class="empty-icon" style="font-size: 3rem; line-height: 1;">@Icon</div>
+    <h3 style="margin-top: 1rem; margin-bottom: 0.5rem;">@Title</h3>
+
+    @ChildContent
+</div>
+
+@code {
+    [Parameter] 
+    public string Icon { get; set; } = "🤔";
+
+    [Parameter]
+    public string Title { get; set; } = "Нічого не знайдено";
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+}

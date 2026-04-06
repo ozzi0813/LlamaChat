@@ -1,0 +1,50 @@
+<Router AppAssembly="@typeof(App).Assembly" >
+<Found Context="routeData" >
+<RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)" / >
+<FocusOnNavigate RouteData="@routeData" Selector="h1" / >
+</Found >
+<NotFound >
+<LayoutView Layout="@typeof(MainLayout)" >
+<div class="not-found-container" >
+<h1 > Сторінку не знайдено</h1 >
+<p > На жаль, за цією адресою нічого немає.</p >
+<a href="/" class="btn btn-primary" > На головну</a >
+</div >
+</LayoutView >
+</NotFound >
+</Router >
+
+@code {
+    [Inject] private IAuthService AuthService
+
+{
+    get;
+    set;
+}
+
+= default!;
+
+protected override async Task OnAfterRenderAsync(bool firstRender) {
+    if (firstRender)
+
+{
+    try
+
+{
+    await Task.Delay(2000);
+    // Велика затримка для стабілізації await AuthService.InitializeAuthStateAsync();
+    AuthService .OnAuthStateChanged += StateHasChanged;
+    StateHasChanged();
+}
+
+catch (Exception ex) {
+    Console .WriteLine($"Error in App initialization: {ex.Message}");
+}
+
+}
+}
+
+public void Dispose() {
+    AuthService .OnAuthStateChanged -= StateHasChanged;
+}
+}

@@ -1,0 +1,19 @@
+﻿@if (!string.IsNullOrEmpty(Message))
+{
+    <div class="custom-alert @(Type == "success" ? "custom-alert-success" : "custom-alert-danger")">
+        <span class="custom-alert-icon">
+            @(Type == "success" ? "✅" : "⚠️")
+        </span>
+        <span class="custom-alert-text">
+            @Message
+        </span>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public string Message { get; set; } = string.Empty;
+
+    [Parameter]
+    public string Type { get; set; } = "danger";
+}

@@ -1,0 +1,1208 @@
+﻿@page "/chats"
+@page "/"
+@using BlazorFrontend.Services
+@using BlazorFrontend.Models
+@using Microsoft.AspNetCore.SignalR.Client
+@using Microsoft.AspNetCore.Components.Forms
+@inject IAuthService AuthService
+@inject IChatService ChatService
+@inject SignalRChatService SignalRService
+@inject NavigationManager Navigation
+@inject IJSRuntime JSRuntime
+@inject IUserProfileService UserProfileService
+@implements IAsyncDisposable
+
+<div class="chats-page">
+    <div class="chats-sidebar">
+        <div class="chats-header">
+            <div class="chat-header-sticker">💬</div>
+            <h4 class="mb-0">Мої чати</h4>
+            <div class="connection-status @(isConnected ? "connected" : "disconnected")">
+                @(isConnected ? "🟢 Онлайн" : "🔴 Офлайн")
+            </div>
+        </div>
+        
+        <div class="chats-list">
+            @if (isLoadingChats)
+            {
+                <LoadingSpinner Text="Завантаження чатів..." />
+            }
+            else if (!chats.Any())
+            {
+                <EmptyState Icon="💬" Title="Немає чатів">
+                    <p>Створіть перший чат, щоб почати спілкування</p>
+                    <a href="/create-chat" class="btn btn-primary mt-2">Створити чат</a>
+                </EmptyState>
+            }
+            else
+            {
+                @foreach (var chat in chats)
+                {
+                    <div class="chat-item @(selectedChat?.Id == chat.Id ? "active" : "") @(!string.IsNullOrEmpty(chat.WallpaperPath) ? "has-wallpaper" : "")" 
+                         @onclick="() => SelectChat(chat)">
+                        
+                        <div class="chat-avatar @(!string.IsNullOrEmpty(chat.WallpaperPath) ? "with-wallpaper" : "")">
+                            @if (!string.IsNullOrEmpty(chat.WallpaperPath))
+                            {
+                                <img src="@(apiBaseUrl + chat.WallpaperPath)" class="chat-avatar-wallpaper" alt="@chat.Name" />
+                            }
+                            else
+                            {
+                                @GetChatInitials(chat.Name)
+                            }
+                        </div>
+
+                        <div class="chat-info">
+                            <div class="chat-name">@chat.Name</div>
+                            <div class="chat-last-message">
+                                @if (chat.LastMessage != null)
+                                {
+                                    <span class="message-preview">
+                                        @if (chat.LastMessage.UserId == currentUserId)
+                                        {
+                                            <text>Ви: </text>
+                                        }
+                                        else
+                                        {
+                                            <text>@chat.LastMessage.UserFirstName: </text>
+                                        }
+                                        
+                                        @if (!string.IsNullOrEmpty(chat.LastMessage.ImageUrl))
+                                        {
+                                            <text>🖼️ Зображення</text>
+                                        }
+                                        else
+                                        {
+                                            @GetMessagePreview(chat.LastMessage.Content)
+                                        }
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">Повідомлень немає</span>
+                                }
+                            </div>
+                        </div>
+                        <div class="chat-meta">
+                            @if (chat.LastMessage != null)
+                            {
+                                <div class="message-time">@GetMessageTime(chat.LastMessage.SentAt)</div>
+                            }
+                            <div class="user-count">@chat.Users.Count уч.</div>
+                            
+                            @if (chat.UnreadMessagesCount > 0 && chat.LastMessage?.UserId != currentUserId)
+                            {
+                                <div class="unread-badge @(chat.UnreadMessagesCount > 9 ? "unread-badge-large" : "")">
+                                    @(chat.UnreadMessagesCount > 99 ? "99+" : chat.UnreadMessagesCount.ToString())
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            }
+        </div>
+    </div>
+
+    <div class="chat-area">
+        @if (selectedChat == null)
+        {
+            <EmptyState Icon="💬" Title="Оберіть чат">
+                <p class="text-muted">Виберіть чат зі списку, щоб почати спілкування</p>
+            </EmptyState>
+        }
+        else
+        {
+            <div class="chat-header">
+                <div class="d-flex justify-content-between align-items-center w-100">
+                    <div class="chat-header-info">
+                        <div class="chat-title">@selectedChat.Name</div>
+                        <div class="chat-participants">@selectedChat.Users.Count учасників</div>
+                        @if (typingUsers.Any())
+                        {
+                            <div class="typing-indicator">
+                                <div class="typing-dots">
+                                    <span></span>
+                                    <span></span>
+                                    <span></span>
+                                </div>
+                                <span class="typing-text">@string.Join(", ", typingUsers) друкує...</span>
+                            </div>
+                        }
+                    </div>
+                    <div class="chat-header-actions">
+                        <button class="chat-settings-btn" 
+                                @onclick="() => showChatSettings = true"
+                                title="Налаштування чату">
+                            🔧
+                        </button>
+                        <button class="btn-delete-chat" 
+                                @onclick="() => ShowDeleteConfirmation(selectedChat)"
+                                title="Видалити чат">
+                            <svg style="pointer-events: none;" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M3 6h18m-2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                            </svg>
+                        </button>
+                        <button class="btn btn-sm btn-manage-users" @onclick="() => showUserManagement = true">
+                            <span style="pointer-events: none;" class="oi oi-people"></span>
+                            Керування учасниками
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="messages-container" @ref="messagesContainer">
+                @if (isLoadingMessages)
+                {
+                    <LoadingSpinner Text="Завантаження повідомлень..." />
+                }
+                else if (!messages.Any())
+                {
+                    <EmptyState Icon="💭" Title="Повідомлень немає">
+                        <p class="text-muted">Будьте першим, хто напише в цьому чаті!</p>
+                    </EmptyState>
+                }
+                else
+                {
+                    @foreach (var message in messages.OrderBy(m => m.SentAt))
+                    {
+                        <div class="message @(message.UserId == currentUserId ? "message-own" : "message-other") @(message.IsDeleted ? "message-deleted" : "")">
+                            @if (message.UserId == currentUserId && !message.IsDeleted)
+                            {
+                                <div class="message-actions-left">
+                                    <button class="btn-message-actions" @onclick="() => ShowDeleteMessageConfirmation(message)" title="Видалити повідомлення">
+                                        <span class="dots" style="pointer-events: none;">⋮</span>
+                                    </button>
+                                </div>
+                            }
+                            <div class="message-content-wrapper">
+                                <div class="message-header">
+                                    <span class="message-sender">
+                                        @if (message.UserId == currentUserId)
+                                        {
+                                            <text>Ви</text>
+                                        }
+                                        else
+                                        {
+                                            @if (!string.IsNullOrEmpty(message.UserFirstName) && !string.IsNullOrEmpty(message.UserLastName))
+                                            {
+                                                <text>@message.UserFirstName @message.UserLastName</text>
+                                            }
+                                            else if (!string.IsNullOrEmpty(message.UserFirstName))
+                                            {
+                                                @message.UserFirstName
+                                            }
+                                            else
+                                            {
+                                                <text>Користувач</text>
+                                            }
+                                        }
+                                    </span>
+                                    <span class="message-time">@GetLocalTime(message.SentAt)</span>
+                                </div>
+                                <div class="message-content">
+                                    @if (message.IsDeleted || message.DeletedForMe)
+                                    {
+                                        <em class="text-muted">Це повідомлення було видалено</em>
+                                    }
+                                    else
+                                    {
+                                        @if (!string.IsNullOrEmpty(message.ImageUrl))
+                                        {
+                                            <div class="message-image-container">
+                                                <img src="@(apiBaseUrl + message.ImageUrl)" class="message-image" alt="Надіслане зображення" />
+                                            </div>
+                                        }
+                                        @if (message.TaggedUsersInfo?.Any() == true)
+                                        {
+                                            <div class="message-tags">
+                                                @foreach (var taggedUser in message.TaggedUsersInfo)
+                                                {
+                                                    <span class="user-tag" title="@taggedUser.FirstName @taggedUser.LastName">
+                                                        @@@taggedUser.LlamaId
+                                                    </span>
+                                                }
+                                            </div>
+                                        }
+                                        
+                                        @if (!string.IsNullOrWhiteSpace(message.Content))
+                                        {
+                                            <span class="message-text">@message.Content</span>
+                                        }
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    }
+                }
+            </div>
+            
+            <div class="message-input-container">
+                @if (showUserSuggestions && userSuggestions.Any())
+                {
+                    <div class="user-suggestions">
+                        @foreach (var user in userSuggestions)
+                        {
+                            <div class="user-suggestion" @onclick="() => SelectUserForTagging(user)">
+                                <div class="user-suggestion-avatar">
+                                    @Utils.GetInitials(user.FirstName, user.LastName)
+                                </div>
+                                <div class="user-suggestion-info">
+                                    <div class="user-suggestion-name">@user.FirstName @user.LastName</div>
+                                    <div class="user-suggestion-llamaid">@@@user.LlamaId</div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+
+                @if (selectedTags.Any())
+                {
+                    <div class="selected-tags">
+                        @foreach (var tag in selectedTags)
+                        {
+                            <div class="selected-tag">
+                                <span>@@@tag.LlamaId</span>
+                                <button type="button" class="remove-tag" @onclick="() => RemoveTag(tag)">
+                                    ×
+                                </button>
+                            </div>
+                        }
+                    </div>
+                }
+
+                @if (!string.IsNullOrEmpty(imageUploadError))
+                {
+                    <div class="alert alert-danger image-upload-error">@imageUploadError</div>
+                }
+                <div class="message-input-form">
+                    
+                    <InputFile OnChange="OnImageFileSelected" class="hidden-input-file" id="imageFileInput" accept="image/jpeg, image/png, image/gif, image/webp" />
+                    <button type="button" 
+                            class="send-file-btn" 
+                            @onclick="TriggerImageUpload"
+                            disabled="@(isSendingMessage || isSendingImage)"
+                            title="Надіслати зображення">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.49"></path></svg>
+                    </button>
+                    <input @bind="newMessage" 
+                           @onkeydown="HandleKeyDown"
+                           @oninput="HandleInput"
+                           class="message-input" 
+                           placeholder="Введіть повідомлення..." 
+                           disabled="@(isSendingMessage || isSendingImage)" />
+                    <button type="button" 
+                            class="send-message-btn" 
+                            @onclick="SendMessage"
+                            disabled="@(!CanSendMessage())"
+                            title="Надіслати повідомлення">
+                        
+                        @if (isSendingMessage || isSendingImage) 
+                        {
+                            <span class="spinner-border spinner-border-sm me-1" role="status"></span>
+                            <span>@(isSendingImage ? "Завантаж..." : "Відправка...")</span>
+                        }
+                        else
+                        {
+                            <span>Надіслати</span>
+                        }
+                    </button>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+<ChatSettingsModal IsVisible="showChatSettings"
+                   SelectedChat="selectedChat"
+                   OnClose="() => showChatSettings = false"
+                   OnChatUpdated="HandleChatListUpdate" />
+
+<UserManagementModal IsVisible="showUserManagement"
+                     SelectedChat="selectedChat"
+                     OnClose="() => showUserManagement = false"
+                     OnUsersChanged="HandleChatListUpdate" />
+
+<ConfirmDeleteModal IsVisible="showDeleteConfirmation"
+                    IsProcessing="isProcessingDelete"
+                    Title="@deleteModalTitle"
+                    BodyText="@deleteModalBody"
+                    OptionForEveryoneTitle="@deleteModalOptEveryoneTitle"
+                    OptionForEveryoneDescription="@deleteModalOptEveryoneDesc"
+                    OptionForMeTitle="@deleteModalOptMeTitle"
+                    OptionForMeDescription="@deleteModalOptMeDesc"
+                    WarningForEveryone="@deleteModalWarnEveryone"
+                    WarningForMe="@deleteModalWarnMe"
+                    OnClose="HideDeleteConfirmation"
+                    OnConfirm="ConfirmDelete" />
+
+@code {
+    private List<ChatResponse> chats = new();
+    private ChatResponse? selectedChat;
+    private List<ChatMessageResponse> messages = new();
+    
+    private List<UserSearchResponse> userSuggestions = new();
+    private List<TaggedUserInfo> selectedTags = new();
+    private List<string> typingUsers = new();
+    private string newMessage = string.Empty;
+    private string? currentUserId;
+    
+    private bool isLoadingChats = true;
+    private bool isLoadingMessages = false;
+    private bool isSendingMessage = false;
+    private bool isConnected = false;
+    private bool showUserSuggestions = false;
+    private bool isTaggingMode = false;
+    private string currentTagSearch = string.Empty;
+
+    private bool isSendingImage = false;
+    private string imageUploadError = string.Empty;
+
+    private string apiBaseUrl = "http://localhost:5000";
+
+    private bool showChatSettings = false;
+    private bool showUserManagement = false;
+    private bool showDeleteConfirmation = false;
+    private bool isProcessingDelete = false;
+
+    private enum DeleteTarget { Chat, Message }
+    private DeleteTarget currentDeleteTarget;
+    private ChatResponse? chatToDelete;
+    private ChatMessageResponse? messageToDelete;
+    
+    private string deleteModalTitle = string.Empty;
+    private RenderFragment deleteModalBody = __builder => { };
+    private string deleteModalOptEveryoneTitle = string.Empty;
+    private string deleteModalOptEveryoneDesc = string.Empty;
+    private string deleteModalOptMeTitle = string.Empty;
+    private string deleteModalOptMeDesc = string.Empty;
+    private string deleteModalWarnEveryone = string.Empty;
+    private string deleteModalWarnMe = string.Empty;
+    
+    private System.Threading.Timer? typingTimer;
+    private System.Threading.Timer? tagSearchTimer;
+    
+    private ElementReference messagesContainer;
+    private bool shouldScrollToBottom = false;
+
+    private HashSet<int> _processedMessageIds = new();
+    private Dictionary<int, List<int>> _tempMessages = new();
+    private int _tempMessageCounter = -1;
+
+    [Inject]
+    private ILogger<Chats>? _logger { get; set; }
+    
+    protected override async Task OnInitializedAsync()
+    {
+        if (!AuthService.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+
+        currentUserId = await AuthService.GetCurrentUserId();
+        await InitializeSignalR();
+        await LoadChats();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (shouldScrollToBottom)
+        {
+            await ScrollToBottom();
+            shouldScrollToBottom = false;
+        }
+    }
+
+    private async Task InitializeSignalR()
+    {
+        try
+        {
+            SignalRService.OnMessageReceived += HandleMessageReceived;
+            SignalRService.OnErrorReceived += HandleErrorReceived;
+            SignalRService.OnUserTyping += HandleUserTyping;
+            SignalRService.OnUserStoppedTyping += HandleUserStoppedTyping;
+            SignalRService.OnChatListUpdate += HandleChatListUpdate;
+            SignalRService.OnMessageDeleted += HandleMessageDeleted;
+
+            await SignalRService.StartAsync();
+            isConnected = true;
+            StateHasChanged();
+            
+            _logger?.LogInformation("SignalR connected successfully");
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "Помилка підключення до SignalR");
+            isConnected = false;
+            StateHasChanged();
+        }
+    }
+
+    private bool CanSendMessage()
+    {
+        return !isSendingMessage && !isSendingImage &&
+               !string.IsNullOrWhiteSpace(newMessage) && 
+               selectedChat != null;
+    }
+
+    private async Task LoadChats()
+    {
+        try
+        {
+            isLoadingChats = true;
+            StateHasChanged();
+            chats = await ChatService.GetMyChatsAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "Помилка завантаження чатів");
+            chats = new List<ChatResponse>();
+        }
+        finally
+        {
+            isLoadingChats = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task MarkMessagesAsRead()
+    {
+        if (selectedChat != null)
+        {
+            try
+            {
+                await ChatService.MarkMessagesAsReadAsync(selectedChat.Id);
+                await LoadChats();
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError(ex, "Помилка позначення повідомлень як прочитаних");
+            }
+        }
+    }
+
+    private async Task SelectChat(ChatResponse chat)
+    {
+        try
+        {
+            if (selectedChat != null && isConnected)
+            {
+                await SignalRService.LeaveChat(selectedChat.Id);
+                if (_tempMessages.ContainsKey(selectedChat.Id))
+                {
+                    _tempMessages.Remove(selectedChat.Id);
+                }
+            }
+
+            selectedChat = chat;
+            showUserManagement = false;
+            showChatSettings = false;
+            typingUsers.Clear();
+            newMessage = string.Empty;
+            selectedTags.Clear();
+            showUserSuggestions = false;
+            userSuggestions.Clear();
+            isTaggingMode = false;
+            _processedMessageIds.Clear();
+            imageUploadError = string.Empty; 
+
+            if (isConnected)
+            {
+                await SignalRService.JoinChat(chat.Id);
+            }
+
+            await LoadMessages();
+            await MarkMessagesAsRead();
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "Помилка вибору чату");
+        }
+    }
+
+    private async Task LoadMessages()
+    {
+        if (selectedChat == null) return;
+
+        try
+        {
+            isLoadingMessages = true;
+            StateHasChanged();
+
+            var loadedMessages = await ChatService.GetChatMessagesAsync(selectedChat.Id);
+            
+            messages.Clear();
+            _processedMessageIds.Clear();
+            
+            foreach (var message in loadedMessages)
+            {
+                if (!_processedMessageIds.Contains(message.Id))
+                {
+                    messages.Add(message);
+                    _processedMessageIds.Add(message.Id);
+                }
+            }
+            
+            if (_tempMessages.ContainsKey(selectedChat.Id))
+            {
+                var tempIds = _tempMessages[selectedChat.Id];
+                messages.RemoveAll(m => tempIds.Contains(m.Id));
+                _tempMessages.Remove(selectedChat.Id);
+            }
+            
+            shouldScrollToBottom = true;
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "Помилка завантаження повідомлень");
+            messages = new List<ChatMessageResponse>();
+        }
+        finally
+        {
+            isLoadingMessages = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task SendMessage()
+    {
+        if (!CanSendMessage()) return;
+
+        isSendingMessage = true;
+        StateHasChanged();
+
+        try
+        {
+            var messageContent = newMessage.Trim();
+            var taggedLlamaIds = selectedTags.Select(t => t.LlamaId).ToList();
+            
+            foreach (var tag in selectedTags)
+            {
+                messageContent = messageContent.Replace($"@{tag.LlamaId}", "").Trim();
+            }
+            
+            var tempMessageId = _tempMessageCounter--;
+            
+            if (isConnected)
+            {
+                var tempMessage = new ChatMessageResponse
+                {
+                    Id = tempMessageId,
+                    Content = messageContent,
+                    SentAt = DateTime.UtcNow,
+                    UserId = currentUserId!,
+                    UserFirstName = "Ви",
+                    UserLastName = "",
+                    ChatId = selectedChat!.Id,
+                    IsDeleted = false,
+                    DeletedForMe = false,
+                    TaggedLlamaIds = taggedLlamaIds,
+                    TaggedUsersInfo = selectedTags,
+                    ImageUrl = null
+                };
+                
+                messages.Add(tempMessage);
+                
+                if (!_tempMessages.ContainsKey(selectedChat.Id))
+                {
+                    _tempMessages[selectedChat.Id] = new List<int>();
+                }
+                _tempMessages[selectedChat.Id].Add(tempMessageId);
+                
+                shouldScrollToBottom = true;
+                StateHasChanged();
+                
+                await SignalRService.SendMessage(selectedChat!.Id, messageContent, taggedLlamaIds);
+            }
+            else
+            {
+                var request = new SendMessageRequest
+                {
+                    ChatId = selectedChat!.Id,
+                    Content = messageContent,
+                    TaggedLlamaIds = taggedLlamaIds
+                };
+                var result = await ChatService.SendMessageAsync(request);
+                
+                if (result.Success)
+                {
+                    await LoadMessages();
+                }
+            }
+
+            newMessage = string.Empty;
+            selectedTags.Clear();
+            showUserSuggestions = false;
+            isTaggingMode = false;
+            await StopTyping();
+            await LoadChats();
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "Помилка при відправці повідомлення");
+            
+            if (selectedChat != null && _tempMessages.ContainsKey(selectedChat.Id))
+            {
+                var lastTempId = _tempMessages[selectedChat.Id].LastOrDefault();
+                messages.RemoveAll(m => m.Id == lastTempId);
+                _tempMessages[selectedChat.Id].Remove(lastTempId);
+                StateHasChanged();
+            }
+        }
+        finally
+        {
+            isSendingMessage = false;
+            StateHasChanged();
+        }
+    }
+    
+    private async Task TriggerImageUpload()
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("triggerFileInputClick", "imageFileInput");
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "Помилка виклику triggerFileInputClick");
+            imageUploadError = "Помилка ініціалізації завантаження файлу.";
+        }
+    }
+    
+    private async Task OnImageFileSelected(InputFileChangeEventArgs e)
+    {
+        if (selectedChat == null) return;
+
+        var file = e.File;
+        if (file == null) return;
+        
+        imageUploadError = string.Empty; 
+        isSendingImage = true;
+        StateHasChanged();
+
+        var caption = newMessage;
+        var tags = selectedTags.Select(t => t.LlamaId).ToList();
+        
+        newMessage = string.Empty;
+        selectedTags.Clear();
+        showUserSuggestions = false;
+        isTaggingMode = false;
+
+        try
+        {
+            var allowedTypes = new[] { "image/jpeg", "image/png", "image/gif", "image/webp" };
+            if (!allowedTypes.Contains(file.ContentType))
+            {
+                throw new InvalidOperationException("Непідтримуваний тип файлу. Дозволені: JPG, PNG, GIF, WEBP");
+            }
+
+            if (file.Size > 15 * 1024 * 1024)
+            {
+                throw new InvalidOperationException("Файл занадто великий. Максимальний розмір: 15MB");
+            }
+
+            using var memoryStream = new MemoryStream();
+            await file.OpenReadStream(maxAllowedSize: 15 * 1024 * 1024).CopyToAsync(memoryStream);
+            memoryStream.Position = 0;
+            
+            var result = await ChatService.SendImageAsync(selectedChat.Id, memoryStream, file.Name, caption, tags);
+
+            if (!result.Success)
+            {
+                imageUploadError = result.Message;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "Помилка OnImageFileSelected");
+            imageUploadError = ex.Message;
+        }
+        finally
+        {
+            isSendingImage = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleInput(ChangeEventArgs e)
+    {
+        var previousMessage = newMessage;
+        newMessage = e.Value?.ToString() ?? "";
+        
+        bool atSymbolAdded = newMessage.Length > previousMessage.Length && 
+                             newMessage.EndsWith("@") && 
+                             !previousMessage.EndsWith("@");
+        
+        if (atSymbolAdded && selectedChat != null)
+        {
+            isTaggingMode = true;
+            showUserSuggestions = true;
+            currentTagSearch = "";
+            SearchUsersForTagging("");
+        }
+        else if (isTaggingMode && newMessage.Contains("@"))
+        {
+            var lastAtIndex = newMessage.LastIndexOf('@');
+            if (lastAtIndex >= 0)
+            {
+                currentTagSearch = newMessage.Substring(lastAtIndex + 1);
+                if (!string.IsNullOrWhiteSpace(currentTagSearch))
+                {
+                    SearchUsersForTagging(currentTagSearch);
+                }
+                else
+                {
+                    SearchUsersForTagging("");
+                }
+            }
+        }
+        else if (!newMessage.Contains("@"))
+        {
+            isTaggingMode = false;
+            showUserSuggestions = false;
+            userSuggestions.Clear();
+        }
+        
+        if (selectedChat != null && !string.IsNullOrWhiteSpace(newMessage) && isConnected)
+        {
+            await SignalRService.StartTyping(selectedChat.Id);
+            
+            typingTimer?.Dispose();
+            
+            typingTimer = new System.Threading.Timer(async _ =>
+            {
+                await InvokeAsync(StopTyping);
+            }, null, 1000, Timeout.Infinite);
+        }
+        else if (string.IsNullOrWhiteSpace(newMessage) && isConnected)
+        {
+            await StopTyping();
+        }
+    }
+
+    private void SearchUsersForTagging(string searchTerm)
+    {
+        if (selectedChat == null) return;
+
+        tagSearchTimer?.Dispose();
+        
+        tagSearchTimer = new System.Threading.Timer(async _ =>
+        {
+            await InvokeAsync(async () =>
+            {
+                try
+                {
+                    userSuggestions = await ChatService.SearchUsersForTaggingAsync(searchTerm, selectedChat.Id);
+                    StateHasChanged();
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogError(ex, "Помилка пошуку користувачів для тегування");
+                }
+            });
+        }, null, 300, Timeout.Infinite);
+    }
+
+    private void SelectUserForTagging(UserSearchResponse user)
+    {
+        if (selectedTags.Any(t => t.LlamaId == user.LlamaId))
+            return;
+
+        var taggedUser = new TaggedUserInfo
+        {
+            UserId = user.Id,
+            LlamaId = user.LlamaId,
+            FirstName = user.FirstName,
+            LastName = user.LastName,
+            Email = user.Email
+        };
+
+        selectedTags.Add(taggedUser);
+        
+        if (newMessage.Contains("@"))
+        {
+            var lastAtIndex = newMessage.LastIndexOf('@');
+            if (lastAtIndex >= 0)
+            {
+                newMessage = newMessage.Substring(0, lastAtIndex) + $"";
+            }
+        }
+        
+        showUserSuggestions = false;
+        isTaggingMode = false;
+        userSuggestions.Clear();
+        StateHasChanged();
+    }
+
+    private void RemoveTag(TaggedUserInfo tag)
+    {
+        selectedTags.Remove(tag);
+        StateHasChanged();
+    }
+
+    private async Task StopTyping()
+    {
+        if (selectedChat != null && isConnected)
+        {
+            try
+            {
+                await SignalRService.StopTyping(selectedChat.Id);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError(ex, "Помилка при зупинці індикатора друку");
+            }
+        }
+    }
+    
+    private void HandleMessageReceived(ChatMessageResponse message)
+    {
+        _ = InvokeAsync(async () =>
+        {
+            try
+            {
+                if (selectedChat != null && message.ChatId == selectedChat.Id)
+                {
+                    if (_processedMessageIds.Contains(message.Id))
+                    {
+                        _logger?.LogInformation($"Повідомлення {message.Id} вже відображається, пропускаємо");
+                        return;
+                    }
+
+                    ChatMessageResponse? tempMessage = null;
+                    if(message.UserId == currentUserId)
+                    {
+                        tempMessage = messages.FirstOrDefault(m => 
+                            m.Id < 0 &&
+                            m.UserId == message.UserId &&
+                            (string.IsNullOrEmpty(m.ImageUrl) && !string.IsNullOrEmpty(message.ImageUrl) || m.Content == message.Content) &&
+                            Math.Abs((m.SentAt - message.SentAt).TotalSeconds) < 10);
+                    }
+                    
+                    if (tempMessage != null)
+                    {
+                        messages.Remove(tempMessage);
+                        
+                        if (_tempMessages.ContainsKey(selectedChat.Id))
+                        {
+                            _tempMessages[selectedChat.Id].Remove(tempMessage.Id);
+                        }
+                    }
+                    
+                    messages.Add(message);
+                    _processedMessageIds.Add(message.Id);
+                    
+                    shouldScrollToBottom = true;
+                    
+                    if (message.UserId != currentUserId)
+                    {
+                        await MarkMessagesAsRead();
+                    }
+                    
+                    StateHasChanged();
+                }
+                
+                await LoadChats();
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError(ex, "Помилка обробки повідомлення");
+            }
+        });
+    }
+
+    private void HandleMessageDeleted(ChatMessageResponse message)
+    {
+        _ = InvokeAsync(() =>
+        {
+            try
+            {
+                var existingMessage = messages.FirstOrDefault(m => m.Id == message.Id);
+                if (existingMessage != null)
+                {
+                    existingMessage.Content = message.Content;
+                    existingMessage.IsDeleted = message.IsDeleted;
+                    existingMessage.DeletedForMe = message.DeletedForMe;
+                }
+                StateHasChanged();
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError(ex, "Помилка обробки видаленого повідомлення");
+            }
+        });
+    }
+
+    private void HandleErrorReceived(string error)
+    {
+        _ = InvokeAsync(() =>
+        {
+            _logger?.LogError($"Помилка SignalR: {error}");
+            StateHasChanged();
+        });
+    }
+
+    private void HandleUserTyping(string userId, string userName, int chatId)
+    {
+        _ = InvokeAsync(() =>
+        {
+            if (selectedChat?.Id == chatId && userId != currentUserId)
+            {
+                if (!typingUsers.Contains(userName))
+                {
+                    typingUsers.Add(userName);
+                    StateHasChanged();
+                }
+            }
+        });
+    }
+
+    private void HandleUserStoppedTyping(string userId, int chatId)
+    {
+        _ = InvokeAsync(() =>
+        {
+            if (selectedChat?.Id == chatId)
+            {
+                var userToRemove = typingUsers.FirstOrDefault(u => u.StartsWith(userId) || u.Contains(userId));
+                if (userToRemove != null)
+                {
+                    typingUsers.Remove(userToRemove);
+                    StateHasChanged();
+                }
+            }
+        });
+    }
+
+    private async Task HandleChatListUpdate()
+    {
+        await InvokeAsync(async () =>
+        {
+            await LoadChats();
+            StateHasChanged();
+        });
+    }
+
+    private async Task ScrollToBottom()
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("scrollToBottom", messagesContainer);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "Помилка скролу");
+        }
+    }
+    
+    private async Task HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !e.ShiftKey && CanSendMessage())
+        {
+            await SendMessage();
+        }
+        else if (e.Key == "Escape")
+        {
+            if (showUserSuggestions)
+            {
+                showUserSuggestions = false;
+                isTaggingMode = false;
+                userSuggestions.Clear();
+                StateHasChanged();
+            }
+            await Task.CompletedTask;
+        }
+    }
+    
+    private void ShowDeleteConfirmation(ChatResponse chat)
+    {
+        currentDeleteTarget = DeleteTarget.Chat;
+        chatToDelete = chat;
+        
+        deleteModalTitle = "Видалення чату";
+        deleteModalBody = @<p>Ви впевнені, що хочете видалити чат <strong>"@chat.Name"</strong>?</p>;
+        deleteModalOptEveryoneTitle = "Видалити для всіх";
+        deleteModalOptEveryoneDesc = "Чат буде повністю видалений для всіх учасників.";
+        deleteModalOptMeTitle = "Видалити (покинути) чат";
+        deleteModalOptMeDesc = "Чат буде видалений з вашого списку. Інші учасники залишаться.";
+        deleteModalWarnEveryone = "Ця дія незворотня! Всі повідомлення будуть видалені для всіх.";
+        deleteModalWarnMe = "Ви покинете чат і він зникне з вашого списку.";
+
+        showDeleteConfirmation = true;
+        StateHasChanged();
+    }
+
+    private void ShowDeleteMessageConfirmation(ChatMessageResponse message)
+    {
+        currentDeleteTarget = DeleteTarget.Message;
+        messageToDelete = message;
+
+        deleteModalTitle = "Видалення повідомлення";
+        deleteModalBody = @<p>Ви впевнені, що хочете видалити це повідомлення?</p>;
+        deleteModalOptEveryoneTitle = "Видалити для всіх";
+        deleteModalOptEveryoneDesc = "Повідомлення буде видалено для всіх учасників чату.";
+        deleteModalOptMeTitle = "Видалити для себе";
+        deleteModalOptMeDesc = "Повідомлення буде приховано тільки для вас.";
+        deleteModalWarnEveryone = "Ця дія незворотня! Повідомлення буде видалено назавжди.";
+        deleteModalWarnMe = "Повідомлення буде приховано тільки для вас.";
+
+        showDeleteConfirmation = true;
+        StateHasChanged();
+    }
+
+    private void HideDeleteConfirmation()
+    {
+        if (isProcessingDelete) return;
+        showDeleteConfirmation = false;
+        chatToDelete = null;
+        messageToDelete = null;
+        StateHasChanged();
+    }
+
+    private async Task ConfirmDelete(bool forEveryone)
+    {
+        isProcessingDelete = true;
+        
+        if (currentDeleteTarget == DeleteTarget.Chat && chatToDelete != null)
+        {
+            await DeleteChat(forEveryone);
+        }
+        else if (currentDeleteTarget == DeleteTarget.Message && messageToDelete != null)
+        {
+            await DeleteMessage(forEveryone);
+        }
+
+        isProcessingDelete = false;
+        HideDeleteConfirmation();
+    }
+
+    private async Task DeleteChat(bool forEveryone)
+    {
+        if (chatToDelete == null) return;
+        
+        try
+        {
+            ApiResponse result;
+            if (forEveryone)
+            {
+                result = await ChatService.DeleteChatAsync(chatToDelete.Id);
+            }
+            else
+            {
+                result = await ChatService.LeaveChatAsync(chatToDelete.Id);
+            }
+
+            if (result.Success)
+            {
+                if (selectedChat?.Id == chatToDelete?.Id)
+                {
+                    selectedChat = null;
+                    messages.Clear();
+                    if (isConnected)
+                    {
+                        await SignalRService.LeaveChat(chatToDelete!.Id);
+                    }
+                }
+                await LoadChats();
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "Помилка при видаленні чату");
+        }
+    }
+
+    private async Task DeleteMessage(bool forEveryone)
+    {
+        if (messageToDelete == null) return;
+        
+        try
+        {
+            if (isConnected)
+            {
+                await SignalRService.DeleteMessage(messageToDelete.Id, forEveryone);
+            }
+            else
+            {
+                var request = new DeleteMessageRequest { MessageId = messageToDelete.Id, DeleteForEveryone = forEveryone };
+                var result = await ChatService.DeleteMessageAsync(request);
+                
+                if (result.Success)
+                {
+                    var message = messages.FirstOrDefault(m => m.Id == messageToDelete.Id);
+                    if (message != null)
+                    {
+                        message.Content = "Це повідомлення було видалено";
+                        message.IsDeleted = true;
+                        message.DeletedForMe = true;
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "Помилка при видаленні повідомлення");
+        }
+    }
+    
+    private string GetChatInitials(string chatName)
+    {
+        if (string.IsNullOrEmpty(chatName)) return "?";
+        var words = chatName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length >= 2)
+            return $"{words[0][0]}{words[1][0]}".ToUpper();
+        return chatName.Length >= 2 ? chatName.Substring(0, 2).ToUpper() : chatName.ToUpper();
+    }
+
+    private string GetMessagePreview(string content)
+    {
+        if (string.IsNullOrEmpty(content)) return string.Empty;
+        return content.Length > 30 ? content.Substring(0, 30) + "..." : content;
+    }
+
+    private string GetMessageTime(DateTime sentAt)
+    {
+        var now = DateTime.Now;
+        if (sentAt.Date == now.Date)
+            return sentAt.ToString("HH:mm");
+        else if (sentAt.Date == now.Date.AddDays(-1))
+            return "Вчора";
+        else
+            return sentAt.ToString("dd.MM");
+    }
+
+    private string GetLocalTime(DateTime utcTime)
+    {
+        var localTime = utcTime.ToLocalTime();
+        return localTime.ToString("HH:mm");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        typingTimer?.Dispose();
+        tagSearchTimer?.Dispose();
+        
+        try
+        {
+            if (selectedChat != null && isConnected)
+            {
+                await SignalRService.LeaveChat(selectedChat.Id);
+            }
+            
+            SignalRService.OnMessageReceived -= HandleMessageReceived;
+            SignalRService.OnErrorReceived -= HandleErrorReceived;
+            SignalRService.OnUserTyping -= HandleUserTyping;
+            SignalRService.OnUserStoppedTyping -= HandleUserStoppedTyping;
+            SignalRService.OnChatListUpdate -= HandleChatListUpdate;
+            SignalRService.OnMessageDeleted -= HandleMessageDeleted;
+            
+            if (isConnected)
+            {
+                await SignalRService.StopAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "Помилка при видаленні");
+        }
+    }
+}

@@ -1,0 +1,29 @@
+@using BlazorFrontend.Models
+
+@if (User != null)
+{
+    <div class="profile-card">
+        <div class="user-info-section">
+            <h3>@User.FirstName @User.LastName</h3>
+            <div class="user-details">
+                <div class="detail-item">
+                    <span class="detail-label">Email:</span>
+                    <span class="detail-value">@User.Email</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">LlamaId:</span>
+                    <span class="detail-value llama-id">@(User.LlamaId ?? "Не встановлено")</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">Телефон:</span>
+                    <span class="detail-value">@(User.PhoneNumber ?? "Не вказано")</span>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public UserInfo? User { get; set; }
+    }

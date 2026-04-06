@@ -1,0 +1,65 @@
+@using BlazorFrontend.Services
+@inject IUserProfileService UserProfileService
+
+<div class="contact-card">
+    <div class="contact-avatar">
+        @if (!string.IsNullOrEmpty(AvatarPath))
+        {
+            <img src="@UserProfileService.GetAvatarUrl(AvatarPath)"
+                 alt="Аватар @FirstName @LastName"
+                 class="avatar-image" 
+                 onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+        }
+        <div class="avatar-placeholder" style="@(!string.IsNullOrEmpty(AvatarPath) ? "display:none" : "")">
+            @Utils.GetInitials(FirstName, LastName)
+        </div>
+    </div>
+    
+    <div class="contact-info">
+        <div class="contact-main">
+            <h3 class="contact-name">@FirstName @LastName</h3>
+            @if (!string.IsNullOrEmpty(LlamaId))
+            {
+                <span class="contact-llamaid">@@@LlamaId</span>
+            }
+        </div>
+        <p class="contact-email">@Email</p>
+        
+        @if (CardMeta != null)
+        {
+            <div class="contact-meta">
+                @CardMeta
+            </div>
+        }
+    </div>
+
+    <div class="contact-actions">
+        @if (CardActions != null)
+        {
+            @CardActions
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public string? AvatarPath { get; set; }
+
+    [Parameter]
+    public string? FirstName { get; set; }
+
+    [Parameter]
+    public string? LastName { get; set; }
+
+    [Parameter]
+    public string? LlamaId { get; set; }
+
+    [Parameter]
+    public string? Email { get; set; }
+
+    [Parameter]
+    public RenderFragment? CardMeta { get; set; }
+
+    [Parameter]
+    public RenderFragment? CardActions { get; set; }
+}

@@ -1,0 +1,14 @@
+# Сміття Visual Studio та кеш
+.vs/
+*.user
+*.suo
+*.db
+*.cache
+
+# Результати компіляції (білди)
+[Bb]in/
+[Oo]bj/
+compressed/
+
+# Файли конфігурації розробника (щоб не злити паролі на GitHub)
+appsettings.Development.json

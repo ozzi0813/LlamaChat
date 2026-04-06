@@ -1,0 +1,420 @@
+﻿using BlazorFrontend.Models;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using Microsoft.JSInterop;
+using Microsoft.Extensions.Logging;
+using System.Text.Json;
+
+namespace BlazorFrontend.Services
+{
+    public class ChatService : BaseApiService, IChatService
+    {
+        private readonly HttpClient _httpClient;
+        private readonly ILogger<ChatService> _logger;
+
+        public ChatService(HttpClient httpClient, IJSRuntime jsRuntime, ILogger<ChatService> logger)
+            : base(httpClient, jsRuntime, logger)
+        {
+            _httpClient = httpClient;
+            _logger = logger;
+        }
+
+        public async Task<ApiResponse> UpdateChatSettingsAsync(int chatId, UpdateChatRequest request)
+        {
+            try
+            {
+                if (!await AddAuthHeaderAsync())
+                    return new ApiResponse { Success = false, Message = "Не вдалося авторизуватися" };
+
+                var response = await _httpClient.PutAsJsonAsync($"api/chat/{chatId}/settings", request);
+
+                var result = await response.Content.ReadFromJsonAsync<ApiResponse>();
+                return result ?? new ApiResponse { Success = response.IsSuccessStatusCode, Message = response.IsSuccessStatusCode ? "Оновлено" : "Помилка" };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "UpdateChatSettings exception");
+                return new ApiResponse { Success = false, Message = $"Помилка: {ex.Message}" };
+            }
+        }
+
+        public async Task<WallpaperUploadResponse> UploadChatWallpaperAsync(int chatId, Stream fileStream, string fileName)
+        {
+            try
+            {
+                if (!await AddAuthHeaderAsync())
+                    return new WallpaperUploadResponse { Success = false, Message = "Не вдалося авторизуватися" };
+
+                using var content = new MultipartFormDataContent();
+                using var fileContent = new StreamContent(fileStream);
+                fileContent.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+                content.Add(fileContent, "wallpaperFile", fileName);
+
+                var response = await _httpClient.PostAsync($"api/chat/{chatId}/upload-wallpaper", content);
+
+                if (response.IsSuccessStatusCode)
+                {
+                    var result = await response.Content.ReadFromJsonAsync<ApiResponse<WallpaperUploadResponse>>();
+                    return result?.Data ?? new WallpaperUploadResponse { Success = false, Message = "Помилка обробки відповіді" };
+                }
+                else
+                {
+                    var errorResult = await response.Content.ReadFromJsonAsync<ApiResponse<WallpaperUploadResponse>>();
+                    return new WallpaperUploadResponse { Success = false, Message = errorResult?.Message ?? $"Помилка: {response.StatusCode}" };
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "UploadChatWallpaper exception");
+                return new WallpaperUploadResponse { Success = false, Message = $"Помилка: {ex.Message}" };
+            }
+        }
+
+        public async Task<ApiResponse> RemoveChatWallpaperAsync(int chatId)
+        {
+            try
+            {
+                if (!await AddAuthHeaderAsync())
+                    return new ApiResponse { Success = false, Message = "Не вдалося авторизуватися" };
+
+                var response = await _httpClient.DeleteAsync($"api/chat/{chatId}/remove-wallpaper");
+
+                var result = await response.Content.ReadFromJsonAsync<ApiResponse>();
+                return result ?? new ApiResponse { Success = response.IsSuccessStatusCode, Message = response.IsSuccessStatusCode ? "Видалено" : "Помилка" };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "RemoveChatWallpaper exception");
+                return new ApiResponse { Success = false, Message = $"Помилка: {ex.Message}" };
+            }
+        }
+
+        public async Task<List<UserSearchResponse>> SearchUsersAsync(string searchTerm, int chatId)
+        {
+            try
+            {
+                if (!await AddAuthHeaderAsync())
+                    return new List<UserSearchResponse>();
+
+                var response = await _httpClient.GetAsync($"api/chat/search-users?searchTerm={Uri.EscapeDataString(searchTerm)}&chatId={chatId}");
+
+                if (response.IsSuccessStatusCode)
+                {
+                    var result = await response.Content.ReadFromJsonAsync<ApiResponse<List<UserSearchResponse>>>();
+                    return result?.Data ?? new List<UserSearchResponse>();
+                }
+                return new List<UserSearchResponse>();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "SearchUsers exception");
+                return new List<UserSearchResponse>();
+            }
+        }
+
+        public async Task<List<UserSearchResponse>> SearchUsersForTaggingAsync(string searchTerm, int chatId)
+        {
+            try
+            {
+                if (!await AddAuthHeaderAsync())
+                    return new List<UserSearchResponse>();
+
+                var response = await _httpClient.GetAsync($"api/chat/search-users-for-tagging?searchTerm={Uri.EscapeDataString(searchTerm)}&chatId={chatId}");
+
+                if (response.IsSuccessStatusCode)
+                {
+                    var result = await response.Content.ReadFromJsonAsync<ApiResponse<List<UserSearchResponse>>>();
+                    return result?.Data ?? new List<UserSearchResponse>();
+                }
+                return new List<UserSearchResponse>();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "SearchUsersForTagging exception");
+                return new List<UserSearchResponse>();
+            }
+        }
+        public Task<ApiResponse> SendMessageAsync(SendMessageRequest request)
+        {
+            _logger.LogWarning("HTTP SendMessageAsync is deprecated and was not executed. Use SignalRChatService.SendMessage instead.");
+            return Task.FromResult<ApiResponse>(new ApiResponse { Success = true, Message = "Відправлено через SignalR" });
+        }
+
+        public async Task<ApiResponse> SendImageAsync(int chatId, Stream fileStream, string fileName, string? caption, List<string>? taggedLlamaIds)
+        {
+            try
+            {
+                if (!await AddAuthHeaderAsync())
+                    return new ApiResponse { Success = false, Message = "Не вдалося авторизуватися" };
+
+                using var content = new MultipartFormDataContent();
+
+                using var fileContent = new StreamContent(fileStream);
+                fileContent.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+                content.Add(fileContent, "imageFile", fileName);
+
+                content.Add(new StringContent(chatId.ToString()), "chatId");
+
+                if (!string.IsNullOrEmpty(caption))
+                {
+                    content.Add(new StringContent(caption), "caption");
+                }
+
+                if (taggedLlamaIds != null)
+                {
+                    foreach (var tagId in taggedLlamaIds)
+                    {
+                        content.Add(new StringContent(tagId), "taggedLlamaIds");
+                    }
+                }
+
+                var response = await _httpClient.PostAsync("api/chat/send-image", content);
+
+                if (response.IsSuccessStatusCode)
+                {
+                    var result = await response.Content.ReadFromJsonAsync<ApiResponse<ChatMessageResponse>>();
+                    if (result == null) return new ApiResponse { Success = false, Message = "Помилка десеріалізації" };
+                    return new ApiResponse { Success = result.Success, Message = result.Message }; // Мапуємо
+                }
+                else
+                {
+                    var error = await response.Content.ReadFromJsonAsync<ApiResponse>();
+                    return error ?? new ApiResponse { Success = false, Message = $"Помилка: {response.StatusCode}" };
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "SendImageAsync exception");
+                return new ApiResponse { Success = false, Message = $"Помилка: {ex.Message}" };
+            }
+        }
+
+        public async Task<List<ChatUserDetail>> GetChatUsersAsync(int chatId)
+        {
+            try
+            {
+                if (!await AddAuthHeaderAsync())
+                    return new List<ChatUserDetail>();
+
+                var response = await _httpClient.GetAsync($"api/chat/{chatId}/users");
+
+                if (response.IsSuccessStatusCode)
+                {
+                    var result = await response.Content.ReadFromJsonAsync<ApiResponse<List<ChatUserDetail>>>();
+                    return result?.Data ?? new List<ChatUserDetail>();
+                }
+
+                return new List<ChatUserDetail>();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "GetChatUsers exception");
+                return new List<ChatUserDetail>();
+            }
+        }
+
+        public async Task<List<ChatResponse>> GetMyChatsAsync()
+        {
+            try
+            {
+                if (!await AddAuthHeaderAsync())
+                    return new List<ChatResponse>();
+
+                var response = await _httpClient.GetAsync("api/chat/my-chats");
+
+                if (response.IsSuccessStatusCode)
+                {
+
+                    var result = await response.Content.ReadFromJsonAsync<ApiResponse<List<ChatResponse>>>();
+                    return result?.Data ?? new List<ChatResponse>();
+                }
+                else
+                {
+                    _logger.LogError("Failed to get my chats. Status: {StatusCode}", response.StatusCode);
+                    return new List<ChatResponse>();
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "GetMyChats exception");
+                return new List<ChatResponse>();
+            }
+        }
+
+        public async Task<List<ChatMessageResponse>> GetChatMessagesAsync(int chatId)
+        {
+            try
+            {
+                if (!await AddAuthHeaderAsync())
+                    return new List<ChatMessageResponse>();
+
+                var response = await _httpClient.GetAsync($"api/chat/{chatId}/messages");
+
+                if (response.IsSuccessStatusCode)
+                {
+                    var result = await response.Content.ReadFromJsonAsync<ApiResponse<List<ChatMessageResponse>>>();
+                    return result?.Data ?? new List<ChatMessageResponse>();
+                }
+
+                return new List<ChatMessageResponse>();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "GetChatMessages exception");
+                return new List<ChatMessageResponse>();
+            }
+        }
+
+        public async Task<ApiResponse> AddUserToChatAsync(AddUserToChatRequest request)
+        {
+            try
+            {
+                if (!await AddAuthHeaderAsync())
+                    return new ApiResponse { Success = false, Message = "Не вдалося авторизуватися" };
+
+                var response = await _httpClient.PostAsJsonAsync("api/chat/add-user", request);
+
+                var result = await response.Content.ReadFromJsonAsync<ApiResponse>();
+                return result ?? new ApiResponse { Success = response.IsSuccessStatusCode, Message = response.IsSuccessStatusCode ? "Додано" : "Помилка" };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "AddUserToChat exception");
+                return new ApiResponse { Success = false, Message = $"Помилка: {ex.Message}" };
+            }
+        }
+
+        public async Task<ApiResponse> RemoveUserFromChatAsync(int chatId, string userId)
+        {
+            try
+            {
+                if (!await AddAuthHeaderAsync())
+                    return new ApiResponse { Success = false, Message = "Не вдалося авторизуватися" };
+
+                var response = await _httpClient.DeleteAsync($"api/chat/remove-user?chatId={chatId}&userId={Uri.EscapeDataString(userId)}");
+
+                var result = await response.Content.ReadFromJsonAsync<ApiResponse>();
+                return result ?? new ApiResponse { Success = response.IsSuccessStatusCode, Message = response.IsSuccessStatusCode ? "Видалено" : "Помилка" };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "RemoveUserFromChat exception");
+                return new ApiResponse { Success = false, Message = $"Помилка: {ex.Message}" };
+            }
+        }
+
+        public async Task<ApiResponse> CreateChatAsync(CreateChatRequest request)
+        {
+            try
+            {
+                if (!await AddAuthHeaderAsync())
+                    return new ApiResponse { Success = false, Message = "Не вдалося авторизуватися" };
+
+                var response = await _httpClient.PostAsJsonAsync("api/chat/create", request);
+
+                if (response.IsSuccessStatusCode)
+                {
+                    var result = await response.Content.ReadFromJsonAsync<ApiResponse<ChatResponse>>();
+                    if (result == null) return new ApiResponse { Success = false, Message = "Помилка десеріалізації" };
+                    return new ApiResponse { Success = result.Success, Message = result.Message }; 
+                }
+                else
+                {
+                    var error = await response.Content.ReadFromJsonAsync<ApiResponse>();
+                    return error ?? new ApiResponse { Success = false, Message = $"Помилка: {response.StatusCode}" };
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "CreateChat exception");
+                return new ApiResponse { Success = false, Message = $"Помилка: {ex.Message}" };
+            }
+        }
+
+        public async Task<ApiResponse> DeleteMessageAsync(DeleteMessageRequest request)
+        {
+            try
+            {
+                if (!await AddAuthHeaderAsync())
+                    return new ApiResponse { Success = false, Message = "Не вдалося авторизуватися" };
+
+                var response = await _httpClient.PostAsJsonAsync("api/chat/delete-message", request);
+
+                // **ВИПРАВЛЕНО (CS0019):**
+                if (response.IsSuccessStatusCode)
+                {
+                    var result = await response.Content.ReadFromJsonAsync<ApiResponse<ChatMessageResponse>>();
+                    if (result == null) return new ApiResponse { Success = false, Message = "Помилка десеріалізації" };
+                    return new ApiResponse { Success = result.Success, Message = result.Message }; 
+                }
+                else
+                {
+                    var error = await response.Content.ReadFromJsonAsync<ApiResponse>();
+                    return error ?? new ApiResponse { Success = false, Message = $"Помилка: {response.StatusCode}" };
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "DeleteMessage exception");
+                return new ApiResponse { Success = false, Message = $"Помилка: {ex.Message}" };
+            }
+        }
+
+        public async Task<ApiResponse> MarkMessagesAsReadAsync(int chatId)
+        {
+            try
+            {
+                if (!await AddAuthHeaderAsync())
+                    return new ApiResponse { Success = false, Message = "Не вдалося авторизуватися" };
+
+                var response = await _httpClient.PostAsync($"api/chat/{chatId}/mark-as-read", null);
+
+                var result = await response.Content.ReadFromJsonAsync<ApiResponse>();
+                return result ?? new ApiResponse { Success = response.IsSuccessStatusCode, Message = response.IsSuccessStatusCode ? "Прочитано" : "Помилка" };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "MarkMessagesAsRead exception");
+                return new ApiResponse { Success = false, Message = $"Помилка: {ex.Message}" };
+            }
+        }
+
+        public async Task<ApiResponse> DeleteChatAsync(int chatId)
+        {
+            try
+            {
+                if (!await AddAuthHeaderAsync())
+                    return new ApiResponse { Success = false, Message = "Не вдалося авторизуватися" };
+
+                var response = await _httpClient.DeleteAsync($"api/chat/{chatId}");
+
+                var result = await response.Content.ReadFromJsonAsync<ApiResponse>();
+                return result ?? new ApiResponse { Success = response.IsSuccessStatusCode, Message = response.IsSuccessStatusCode ? "Видалено" : "Помилка" };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "DeleteChat exception");
+                return new ApiResponse { Success = false, Message = $"Помилка: {ex.Message}" };
+            }
+        }
+
+        public async Task<ApiResponse> LeaveChatAsync(int chatId)
+        {
+            try
+            {
+                if (!await AddAuthHeaderAsync())
+                    return new ApiResponse { Success = false, Message = "Не вдалося авторизуватися" };
+
+                var response = await _httpClient.DeleteAsync($"api/chat/leave-chat/{chatId}");
+
+                var result = await response.Content.ReadFromJsonAsync<ApiResponse>();
+                return result ?? new ApiResponse { Success = response.IsSuccessStatusCode, Message = response.IsSuccessStatusCode ? "Ви покинули чат" : "Помилка" };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "LeaveChat exception");
+                return new ApiResponse { Success = false, Message = $"Помилка: {ex.Message}" };
+            }
+        }
+    }
+}

@@ -1,0 +1,67 @@
+﻿@page "/login"
+@using BlazorFrontend.Models
+@using BlazorFrontend.Services
+@inject IAuthService AuthService
+@inject NavigationManager Navigation
+
+<div class="auth-container">
+    <div class="auth-form compact-form login-page">
+        <h3 class="auth-title">Увійти</h3>
+        
+        <EditForm Model="loginModel" OnValidSubmit="HandleLogin">
+            <DataAnnotationsValidator />
+            
+            <div class="form-group">
+                <InputText @bind-Value="loginModel.Email" class="form-control" 
+                           placeholder="Email" autocomplete="email" />
+                <ValidationMessage For="@(() => loginModel.Email)" />
+            </div>
+            
+            <div class="form-group">
+                <InputText type="password" @bind-Value="loginModel.Password" class="form-control" 
+                           placeholder="Пароль" autocomplete="current-password" />
+                <ValidationMessage For="@(() => loginModel.Password)" />
+            </div>
+            
+            <AlertMessage Message="@errorMessage" Type="danger" />
+            <button type="submit" class="btn btn-primary w-100">Увійти</button>
+        </EditForm>
+        
+        <div class="text-center mt-3">
+            <a href="/register">Немає акаунту? Зареєструватися</a>
+        </div>
+    </div>
+</div>
+
+@code {
+    private LoginRequest loginModel = new();
+    private string errorMessage = string.Empty;
+
+    private async Task HandleLogin()
+    {
+        errorMessage = string.Empty;
+        StateHasChanged();
+
+        try
+        {
+            var result = await AuthService.LoginAsync(loginModel);
+            
+            if (result.Success)
+            {
+                Navigation.NavigateTo("/chats", true);
+            }
+            else
+            {
+                errorMessage = result.Message ?? "Помилка авторизації";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка: {ex.Message}";
+        }
+        finally
+        {
+            StateHasChanged();
+        }
+    }
+}

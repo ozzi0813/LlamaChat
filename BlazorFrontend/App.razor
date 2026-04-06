@@ -1,0 +1,14 @@
+<Router AppAssembly="@typeof(App).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)" />
+    </Found>
+    <NotFound>
+        <LayoutView Layout="@typeof(MainLayout)">
+            <div class="not-found-container">
+                <h1>Сторінку не знайдено</h1>
+                <p>На жаль, за цією адресою нічого немає.</p>
+                <a href="/" class="btn btn-primary">На головну</a>
+            </div>
+        </LayoutView>
+    </NotFound>
+</Router>

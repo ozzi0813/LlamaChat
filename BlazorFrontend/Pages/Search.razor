@@ -1,0 +1,345 @@
+﻿@page "/search"
+@using BlazorFrontend.Models
+@using BlazorFrontend.Services
+@inject IContactService ContactService
+@inject IChatService ChatService
+@inject IAuthService AuthService
+@inject NavigationManager Navigation
+@inject IUserProfileService UserProfileService
+@implements IDisposable
+
+<div class="search-page">
+    <div class="page-header">
+        <h1 class="page-title">Пошук людей</h1>
+        <p class="page-subtitle">Знайдіть друзів та колег</p>
+    </div>
+
+    <div class="search-section">
+        <div class="search-input-wrapper">
+            <input type="text" 
+                   value="@searchTerm" 
+                   @oninput="OnSearchInput"
+                   placeholder="Введіть ім'я, прізвище, email або LlamaId"
+                   class="search-input" 
+                   disabled="@isLoading" />
+            <div class="search-icon">🔍</div>
+            @if (!string.IsNullOrEmpty(searchTerm))
+            {
+                <button class="clear-search" @onclick="ClearSearch" title="Очистити пошук">×</button>
+            }
+        </div>
+    </div>
+
+    <div class="results-section">
+        @if (isLoading)
+        {
+            <LoadingSpinner Text="Пошук..." />
+        }
+        else if (searchResults.Any())
+        {
+            <div class="results-header">
+                <h2>Знайдені користувачі</h2>
+                <span class="results-count">@searchResults.Count</span>
+            </div>
+            
+            <div class="users-list">
+                @foreach (var user in searchResults)
+                {
+                    <div class="user-card">
+                        <div class="user-avatar">
+                            @if (!string.IsNullOrEmpty(user.AvatarPath))
+                            {
+                                <img src="@UserProfileService.GetAvatarUrl(user.AvatarPath)"
+                                     alt="Аватар @user.FirstName @user.LastName"
+                                     class="avatar-image" 
+                                     onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+                            }
+                            <div class="avatar-placeholder" style="@(!string.IsNullOrEmpty(user.AvatarPath) ? "display:none" : "")">
+                                @Utils.GetInitials(user.FirstName, user.LastName)
+                            </div>
+                        </div>
+                        
+                        <div class="user-info">
+                            <div class="user-name">
+                                @user.FirstName @user.LastName
+                                @if (!string.IsNullOrEmpty(user.LlamaId))
+                                {
+                                    <span class="user-llamaid">@@@user.LlamaId</span>
+                                }
+                            </div>
+                            <div class="user-email">@user.Email</div>
+                        </div>
+
+                        <div class="user-actions">
+                            @if (user.IsContact)
+                            {
+                                <span class="contact-badge" title="Вже у ваших контактах">
+                                    <span class="oi oi-check" aria-hidden="true"></span>
+                                    В контактах
+                                </span>
+                            }
+                            else
+                            {
+                                <button class="btn btn-add" 
+                                        @onclick="() => AddContact(user.Id)"
+                                        disabled="@user.IsAddingContact"
+                                        title="Додати до контактів">
+                                    @if (user.IsAddingContact)
+                                    {
+                                        <span class="spinner-border spinner-border-sm" role="status"></span>
+                                    }
+                                    Додати
+                                </button>
+                            }
+                            <button class="btn btn-chat" 
+                                    @onclick="() => StartChat(user.Id)"
+                                    title="Створити чат">
+                                Чат
+                            </button>
+                            <button class="btn btn-profile" 
+                                    @onclick="() => ViewProfile(user.Id)"
+                                    title="Переглянути профіль">
+                                Профіль
+                            </button>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+        else if (!string.IsNullOrEmpty(searchTerm) && searchTerm.Length >= 2)
+        {
+            <EmptyState Icon="👤" Title="Користувачів не знайдено">
+                <p>Спробуйте інший запит або перевірте правильність введення</p>
+            </EmptyState>
+        }
+        else
+        {
+            <EmptyState Icon="🔍" Title="Введіть запит для пошуку">
+                <p>Почніть вводити ім'я, прізвище, email або LlamaId</p>
+            </EmptyState>
+        }
+    </div>
+
+    @if (!string.IsNullOrEmpty(message))
+    {
+        <div class="alert-toast @alertClass">
+            <span class="alert-message">@message</span>
+            <button class="alert-close" @onclick="ClearMessage">×</button>
+        </div>
+    }
+</div>
+
+@code {
+    private string searchTerm = string.Empty;
+    private List<ContactSearchResponse> searchResults = new();
+    private bool isLoading = false;
+    private string message = string.Empty;
+    private string alertClass = "alert-success";
+    private Timer? searchTimer;
+    private CancellationTokenSource? cancellationTokenSource;
+
+    protected override void OnInitialized()
+    {
+        searchTimer = new Timer(async _ => await PerformSearchAsync(), null, Timeout.Infinite, Timeout.Infinite);
+    }
+
+    private async void OnSearchInput(ChangeEventArgs e)
+    {
+        searchTerm = e.Value?.ToString() ?? string.Empty;
+        
+        cancellationTokenSource?.Cancel();
+        cancellationTokenSource = new CancellationTokenSource();
+        
+        searchTimer?.Change(500, Timeout.Infinite);
+
+        await Task.CompletedTask;
+    }
+
+    private void ClearSearch()
+    {
+        searchTerm = string.Empty;
+        searchResults.Clear();
+        StateHasChanged();
+    }
+
+    private async Task PerformSearchAsync()
+    {
+        if (string.IsNullOrWhiteSpace(searchTerm) || searchTerm.Length < 2)
+        {
+            await InvokeAsync(() =>
+            {
+                searchResults.Clear();
+                StateHasChanged();
+            });
+            return;
+        }
+
+        var token = cancellationTokenSource?.Token ?? CancellationToken.None;
+        if (token.IsCancellationRequested) return;
+
+        await InvokeAsync(() =>
+        {
+            isLoading = true;
+            StateHasChanged();
+        });
+
+        try
+        {
+            if (!token.IsCancellationRequested)
+            {
+                var results = await ContactService.SearchUsersAsync(searchTerm);
+                
+                if (!token.IsCancellationRequested)
+                {
+                    await InvokeAsync(() =>
+                    {
+                        searchResults = results;
+                        isLoading = false;
+                        StateHasChanged();
+                    });
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            await InvokeAsync(() => isLoading = false);
+        }
+        catch (Exception ex)
+        {
+            if (!token.IsCancellationRequested)
+            {
+                await InvokeAsync(() =>
+                {
+                    ShowMessage("Помилка пошуку: " + ex.Message, "alert-error");
+                    isLoading = false;
+                    StateHasChanged();
+                });
+            }
+        }
+    }
+
+    private async Task AddContact(string userId)
+    {
+        try
+        {
+            var user = searchResults.FirstOrDefault(u => u.Id == userId);
+            if (user == null) return;
+
+            user.IsAddingContact = true;
+            StateHasChanged();
+
+            var request = new AddContactRequest { ContactUserId = userId };
+            var result = await ContactService.AddContactAsync(request);
+            
+            if (result.Success)
+            {
+                ShowMessage("Контакт успішно додано", "alert-success");
+                user.IsContact = true;
+            }
+            else
+            {
+                ShowMessage(result.Message, "alert-error");
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowMessage("Помилка додавання контакту: " + ex.Message, "alert-error");
+        }
+        finally
+        {
+            var user = searchResults.FirstOrDefault(u => u.Id == userId);
+            if (user != null)
+            {
+                user.IsAddingContact = false;
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+    }
+
+    private async Task StartChat(string userId)
+    {
+        try
+        {
+            var currentUser = await AuthService.GetCurrentUser();
+            if (currentUser == null)
+            {
+                ShowMessage("Помилка: користувач не авторизований", "alert-error");
+                return;
+            }
+
+            var user = searchResults.FirstOrDefault(u => u.Id == userId);
+            if (user == null) return;
+
+            var chatName = $"{currentUser.FirstName} та {user.FirstName}";
+            var request = new CreateChatRequest
+            {
+                Name = chatName,
+                UserIds = new List<string> { userId }
+            };
+
+            var result = await ChatService.CreateChatAsync(request);
+            if (result.Success)
+            {
+                ShowMessage("Чат створено! Переходимо до чатів...", "alert-success");
+                await Task.Delay(1000);
+                Navigation.NavigateTo("/chats");
+            }
+            else
+            {
+                ShowMessage("Помилка створення чату: " + result.Message, "alert-error");
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowMessage("Помилка створення чату: " + ex.Message, "alert-error");
+        }
+    }
+
+    private async Task ViewProfile(string userId)
+    {
+        try
+        {
+            var result = await UserProfileService.GetUserProfileAsync(userId);
+            if (result.Success)
+            {
+                Navigation.NavigateTo($"/user-profile/{userId}");
+            }
+            else
+            {
+                ShowMessage("Не вдалося завантажити профіль: " + result.Message, "alert-error");
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowMessage("Помилка перегляду профілю: " + ex.Message, "alert-error");
+        }
+    }
+
+    private void ShowMessage(string msg, string type)
+    {
+        message = msg;
+        alertClass = type;
+        StateHasChanged();
+        _ = HideMessageAfterDelay();
+    }
+
+    private async Task HideMessageAfterDelay()
+    {
+        await Task.Delay(3000);
+        message = string.Empty;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void ClearMessage()
+    {
+        message = string.Empty;
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        searchTimer?.Dispose();
+        cancellationTokenSource?.Cancel();
+        cancellationTokenSource?.Dispose();
+    }
+}

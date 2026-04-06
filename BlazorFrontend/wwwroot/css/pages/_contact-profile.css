@@ -1,0 +1,467 @@
+﻿.contact-profile-page {
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 40px 20px;
+    min-height: 100vh;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: linear-gradient(135deg, #ffffff 0%, #f8f9fa 100%);
+    position: relative;
+    overflow-y: auto;
+    height: 100vh;
+    scrollbar-width: none;
+    -ms-overflow-style: none; 
+}
+
+    .contact-profile-page::-webkit-scrollbar {
+        display: none;
+    }
+
+    .contact-profile-page::before {
+        content: '';
+        position: fixed;
+        top: 0;
+        right: 0;
+        width: 300px;
+        height: 300px;
+        background: radial-gradient(circle, rgba(143, 168, 96, 0.1) 0%, transparent 70%);
+        border-radius: 50%;
+        z-index: 0;
+    }
+
+    .contact-profile-page::after {
+        content: '';
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        width: 200px;
+        height: 200px;
+        background: radial-gradient(circle, rgba(66, 153, 225, 0.08) 0%, transparent 70%);
+        border-radius: 50%;
+        z-index: 0;
+    }
+
+html {
+    overflow-y: auto;
+}
+
+    html::-webkit-scrollbar {
+        width: 14px;
+    }
+
+    html::-webkit-scrollbar-track {
+        background: #f8f9fa;
+        border-radius: 8px;
+        margin: 4px;
+    }
+
+    html::-webkit-scrollbar-thumb {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border-radius: 8px;
+        border: 3px solid #f8f9fa;
+        background-clip: padding-box;
+    }
+
+        html::-webkit-scrollbar-thumb:hover {
+            background: linear-gradient(135deg, #5a6fd8 0%, #6a4190 100%);
+        }
+
+        html::-webkit-scrollbar-thumb:active {
+            background: linear-gradient(135deg, #4c5bc4 0%, #5c3578 100%);
+        }
+
+html {
+    scrollbar-width: thin;
+    scrollbar-color: #667eea #f8f9fa;
+}
+
+@keyframes pulse {
+    0%, 100% {
+        transform: scale(1);
+    }
+
+    50% {
+        transform: scale(1.1);
+    }
+}
+
+.contact-profile-container {
+    background: white;
+    border-radius: 25px;
+    box-shadow: 0 15px 50px rgba(0, 0, 0, 0.12);
+    border: 1px solid var(--border-light);
+    overflow: hidden;
+    margin-bottom: 30px;
+    position: relative;
+    z-index: 2;
+    background: linear-gradient(135deg, #ffffff 0%, #fafbf6 100%);
+}
+
+    .contact-profile-container::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 4px;
+        background: linear-gradient(90deg, var(--primary-color), #4299e1, #9f7aea);
+        z-index: 3;
+    }
+
+.contact-profile-card {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    padding: 50px 40px;
+    position: relative;
+    overflow: hidden;
+}
+
+    .contact-profile-card::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0,0 L100,100 L100,0 Z" fill="rgba(255,255,255,0.1)"/></svg>');
+        background-size: cover;
+        z-index: 1;
+    }
+
+.contact-avatar-section {
+    position: relative;
+    z-index: 2;
+    text-align: center;
+    margin-bottom: 30px;
+}
+
+.contact-profile-avatar {
+    width: 140px;
+    height: 140px;
+    border-radius: 50%;
+    overflow: hidden;
+    position: relative;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    box-shadow: 0 15px 35px rgba(0, 0, 0, 0.25);
+    margin: 0 auto 25px;
+    border: 4px solid rgba(255, 255, 255, 0.8);
+    transition: all 0.3s ease;
+}
+
+    .contact-profile-avatar:hover {
+        transform: scale(1.05);
+        box-shadow: 0 20px 45px rgba(0, 0, 0, 0.3);
+    }
+
+    .contact-profile-avatar .avatar-image {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        border-radius: 50%;
+        display: block;
+    }
+
+    .contact-profile-avatar:has(.avatar-image[src]) {
+        background: transparent;
+    }
+
+    .contact-profile-avatar .avatar-placeholder {
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        font-weight: 700;
+        font-size: 2.8rem;
+        backdrop-filter: blur(10px);
+    }
+
+.contact-user-info-section {
+    position: relative;
+    z-index: 2;
+    text-align: center;
+}
+
+    .contact-user-info-section h3 {
+        font-weight: 700;
+        margin-bottom: 30px;
+        font-size: 2rem;
+        text-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+        position: relative;
+        display: inline-block;
+    }
+
+        .contact-user-info-section h3::after {
+            content: '';
+            position: absolute;
+            bottom: -8px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 60px;
+            height: 2px;
+            background: rgba(255, 255, 255, 0.6);
+            border-radius: 1px;
+        }
+
+.contact-user-details {
+    background: rgba(255, 255, 255, 0.15);
+    border-radius: 20px;
+    padding: 30px;
+    backdrop-filter: blur(15px);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    max-width: 450px;
+    margin: 0 auto;
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+}
+
+.contact-detail-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+    transition: all 0.3s ease;
+}
+
+    .contact-detail-item:hover {
+        background: rgba(255, 255, 255, 0.1);
+        margin: 0 -10px;
+        padding: 14px 10px;
+        border-radius: 10px;
+    }
+
+    .contact-detail-item:last-child {
+        border-bottom: none;
+    }
+
+.contact-detail-label {
+    font-weight: 600;
+    opacity: 0.9;
+    font-size: 1rem;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+    .contact-detail-label::before {
+        content: '•';
+        color: rgba(255, 255, 255, 0.7);
+        font-size: 1.2rem;
+    }
+
+.contact-detail-value {
+    font-weight: 700 !important;
+    flex: 0 !important;
+    font-size: 1rem !important;
+    color: white !important;
+}
+
+.contact-profile-llamaid {
+    background: rgba(255, 255, 255, 0.25);
+    padding: 8px 16px;
+    border-radius: 20px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.15);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+.contact-bio-card {
+    background: linear-gradient(135deg, #f8f9ff 0%, #ffffff 100%);
+    border: 1px solid var(--border-light);
+    border-radius: 20px;
+    padding: 35px;
+    margin: 30px 40px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+    position: relative;
+    overflow: hidden;
+}
+
+    .contact-bio-card::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 5px;
+        height: 100%;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    }
+
+    .contact-bio-card h5 {
+        color: var(--text-primary);
+        margin-bottom: 25px;
+        font-weight: 700;
+        font-size: 1.4rem;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding-left: 15px;
+    }
+
+        .contact-bio-card h5::before {
+            content: "💫";
+            font-size: 1.3rem;
+        }
+
+.contact-bio-text {
+    color: var(--text-primary);
+    line-height: 1.7;
+    font-size: 1.1rem;
+    white-space: pre-line;
+    margin: 0;
+    padding-left: 15px;
+    font-style: italic;
+    border-left: 2px solid var(--border-light);
+    padding-left: 20px;
+}
+
+.contact-profile-actions {
+    padding: 35px 40px;
+    background: linear-gradient(135deg, #fafbf6 0%, #ffffff 100%);
+    border-top: 1px solid var(--border-light);
+    display: flex;
+    justify-content: center;
+    gap: 20px;
+    flex-wrap: wrap;
+}
+
+.contact-error-state {
+    text-align: center;
+    padding: 80px 40px;
+    background: white;
+    border-radius: 25px;
+    box-shadow: 0 15px 50px rgba(0, 0, 0, 0.12);
+    border: 1px solid var(--border-light);
+    margin: 40px 20px;
+    position: relative;
+    z-index: 2;
+    background: linear-gradient(135deg, #ffffff 0%, #fafbf6 100%);
+}
+
+.contact-error-icon {
+    font-size: 5rem;
+    margin-bottom: 25px;
+    opacity: 0.8;
+    animation: bounce 2s infinite;
+}
+
+@keyframes bounce {
+    0%, 20%, 50%, 80%, 100% {
+        transform: translateY(0);
+    }
+
+    40% {
+        transform: translateY(-10px);
+    }
+
+    60% {
+        transform: translateY(-5px);
+    }
+}
+
+.contact-error-state h3 {
+    font-size: 1.8rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin: 0 0 20px 0;
+}
+
+.contact-error-state p {
+    font-size: 1.15rem;
+    color: var(--text-secondary);
+    margin: 0 0 35px 0;
+    line-height: 1.6;
+}
+
+.contact-error-actions {
+    display: flex;
+    justify-content: center;
+    gap: 15px;
+    flex-wrap: wrap;
+}
+
+@media (max-width: 768px) {
+    .contact-profile-page {
+        padding: 20px 15px;
+        height: auto;
+        min-height: 100vh;
+        overflow-y: auto;
+    }
+
+    .contact-profile-card {
+        padding: 40px 25px;
+    }
+
+    .contact-profile-avatar {
+        width: 120px;
+        height: 120px;
+    }
+
+    .contact-user-details {
+        padding: 25px 20px;
+        max-width: 100%;
+    }
+
+    .contact-detail-item {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+        text-align: left;
+    }
+
+    .contact-bio-card {
+        margin: 25px 20px;
+        padding: 30px 25px;
+    }
+
+    .contact-profile-actions {
+        padding: 30px 25px;
+        flex-direction: column;
+        align-items: center;
+    }
+
+        .contact-profile-actions .btn {
+            width: 100%;
+            max-width: 280px;
+            margin-bottom: 15px;
+        }
+
+    .contact-error-actions {
+        flex-direction: column;
+        align-items: center;
+    }
+
+        .contact-error-actions .btn {
+            width: 100%;
+            max-width: 250px;
+            margin-bottom: 10px;
+        }
+}
+
+@media (max-width: 576px) {
+    .contact-profile-card {
+        padding: 30px 20px;
+    }
+
+    .contact-profile-avatar {
+        width: 100px;
+        height: 100px;
+    }
+
+    .contact-bio-card {
+        margin: 20px 15px;
+        padding: 25px 20px;
+    }
+
+    .contact-error-state {
+        padding: 60px 25px;
+        margin: 20px 15px;
+    }
+
+    .contact-profile-actions .btn {
+        min-width: 140px;
+        padding: 14px 24px;
+    }
+}

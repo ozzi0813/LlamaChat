@@ -1,0 +1,105 @@
+@page "/update-llamaid"
+@using BlazorFrontend.Models
+@using BlazorFrontend.Services
+@inject IAuthService AuthService
+@inject NavigationManager Navigation
+@inject IUserProfileService UserProfileService
+
+<div class="auth-container">
+    <div class="auth-form compact-form llamaid-page">
+        <h3 class="auth-title">Встановити LlamaId</h3>
+        <p class="text-muted mb-4">Ваш унікальний ідентифікатор для пошуку</p>
+        
+        <EditForm Model="updateModel" OnValidSubmit="HandleUpdateLlamaId">
+            <DataAnnotationsValidator />
+            
+            <div class="form-group">
+                <label class="form-label">Ваш LlamaId</label>
+                <InputText @bind-Value="updateModel.LlamaId" class="form-control" 
+                           placeholder="Введіть ваш LlamaId" />
+                <ValidationMessage For="@(() => updateModel.LlamaId)" />
+                <div class="form-text">LlamaId має бути унікальним</div>
+            </div>
+            
+            <AlertMessage Message="@successMessage" Type="success" />
+            <AlertMessage Message="@errorMessage" Type="danger" />
+            <div class="form-actions">
+                <button type="button" class="btn btn-secondary" @onclick="NavigateToHome">
+                    Скасувати
+                </button>
+                <button type="submit" class="btn btn-primary" disabled="@isLoading">
+                    @if (isLoading)
+                    {
+                        <span class="spinner-border spinner-border-sm me-2"></span>
+                    }
+                    Встановити LlamaId
+                </button>
+            </div>
+        </EditForm>
+    </div>
+</div>
+
+@code {
+    private UpdateLlamaIdRequest updateModel = new();
+    private string successMessage = string.Empty;
+    private string errorMessage = string.Empty;
+    private bool isLoading = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!AuthService.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+
+        await AuthService.InitializeAuthStateAsync();
+        
+        if (!string.IsNullOrEmpty(AuthService.CurrentUser?.LlamaId))
+        {
+            updateModel.LlamaId = AuthService.CurrentUser.LlamaId;
+        }
+    }
+
+    private async Task HandleUpdateLlamaId()
+    {
+        isLoading = true;
+        successMessage = string.Empty;
+        errorMessage = string.Empty;
+        StateHasChanged();
+
+        try
+        {
+            var result = await UserProfileService.UpdateLlamaIdAsync(updateModel.LlamaId);
+            
+            if (result.Success)
+            {
+                successMessage = "LlamaId успішно встановлено!";
+                
+                await AuthService.ReloadUserAsync();
+                
+                await Task.Delay(1000);
+                
+                Navigation.NavigateTo("/");
+            }
+            else
+            {
+                errorMessage = result.Message ?? "Помилка при встановленні LlamaId";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Сталася помилка: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void NavigateToHome()
+    {
+        Navigation.NavigateTo("/");
+    }
+}

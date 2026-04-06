@@ -1,0 +1,201 @@
+﻿@page "/contacts"
+@using BlazorFrontend.Models
+@using BlazorFrontend.Services
+@inject IContactService ContactService
+@inject IChatService ChatService
+@inject IAuthService AuthService
+@inject NavigationManager Navigation
+@inject IJSRuntime JSRuntime
+@inject IUserProfileService UserProfileService
+
+<PageTitle>Мої контакти - Llama</PageTitle>
+
+<div class="contacts-page">
+    @if (isLoading)
+    {
+        <LoadingSpinner Text="Завантаження контактів..." />
+    }
+    else if (contacts.Any())
+    {
+        <div class="page-header">
+            <h1 class="page-title">
+                <span class="oi oi-people" aria-hidden="true"></span>
+                Мої контакти
+            </h1>
+            <p class="page-subtitle">Керуйте своїми контактами для швидкого доступу до спілкування</p>
+        </div>
+
+        <div class="contacts-list">
+            @foreach (var contact in contacts)
+            {
+                <ContactCard AvatarPath="@contact.AvatarPath"
+                             FirstName="@contact.FirstName"
+                             LastName="@contact.LastName"
+                             LlamaId="@contact.LlamaId"
+                             Email="@contact.Email">
+                    <CardMeta>
+                        <span class="contact-added">Додано: @contact.CreatedAt.ToString("dd.MM.yyyy")</span>
+                    </CardMeta>
+                    <CardActions>
+                        <button class="btn btn-primary" @onclick="() => StartChat(contact.ContactUserId)" title="Створити чат">
+                            Написати
+                        </button>
+                        <button class="btn btn-danger" @onclick="() => RemoveContact(contact.ContactUserId)" title="Видалити контакт">
+                            Видалити
+                        </button>
+                    </CardActions>
+                </ContactCard>
+                }
+        </div>
+    }
+    else
+    {
+        <EmptyState Icon="👥" Title="У вас ще немає контактів">
+            <p>Додавайте людей у контакты через пошук, щоб мати швидкий доступ до спілкування</p>
+            <button class="btn btn-primary" @onclick="NavigateToSearch" style="margin-top: 1rem;">
+                Перейти до пошуку
+            </button>
+        </EmptyState>
+    }
+
+    @if (!string.IsNullOrEmpty(message))
+    {
+        <div class="alert-toast @alertClass">
+            <div class="alert-content">
+                <span class="alert-message">@message</span>
+                <button class="alert-close" @onclick="ClearMessage">×</button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private List<ContactResponse> contacts = new();
+    private bool isLoading = true;
+    private string message = string.Empty;
+    private string alertClass = "alert-success";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadContacts();
+    }
+
+    private async Task LoadContacts()
+    {
+        try
+        {
+            isLoading = true;
+            StateHasChanged();
+            
+            contacts = await ContactService.GetMyContactsAsync();
+        }
+        catch (Exception ex)
+        {
+            ShowMessage("Помилка завантаження контактів: " + ex.Message, "alert-error");
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task RemoveContact(string contactUserId)
+    {
+        if (!await ConfirmDelete())
+            return;
+
+        try
+        {
+            var result = await ContactService.RemoveContactAsync(contactUserId);
+            if (result.Success)
+            {
+                ShowMessage("Контакт успішно видалено", "alert-success");
+                await LoadContacts();
+            }
+            else
+            {
+                ShowMessage(result.Message, "alert-error");
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowMessage("Помилка при видаленні: " + ex.Message, "alert-error");
+        }
+    }
+
+    private async Task StartChat(string userId)
+    {
+        try
+        {
+            var currentUser = await AuthService.GetCurrentUser();
+            if (currentUser == null)
+            {
+                ShowMessage("Помилка: користувач не авторизований", "alert-error");
+                return;
+            }
+
+            var contact = contacts.FirstOrDefault(c => c.ContactUserId == userId);
+            if (contact == null)
+            {
+                ShowMessage("Контакт не знайдений", "alert-error");
+                return;
+            }
+
+            var chatName = $"{currentUser.FirstName} та {contact.FirstName}";
+            var request = new CreateChatRequest
+            {
+                Name = chatName,
+                UserIds = new List<string> { userId }
+            };
+
+            var result = await ChatService.CreateChatAsync(request);
+            if (result.Success)
+            {
+                ShowMessage("Чат створено! Переходимо до чатів...", "alert-success");
+                await Task.Delay(1500);
+                Navigation.NavigateTo("/chats");
+            }
+            else
+            {
+                ShowMessage("Помилка створення чату: " + result.Message, "alert-error");
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowMessage("Помилка: " + ex.Message, "alert-error");
+        }
+    }
+
+    private async Task<bool> ConfirmDelete()
+    {
+        return await JSRuntime.InvokeAsync<bool>("confirm", "Ви впевнені, що хочете видалити цей контакт?");
+    }
+
+    private void ShowMessage(string msg, string alertType)
+    {
+        message = msg;
+        alertClass = alertType;
+        StateHasChanged();
+
+        _ = HideMessageAfterDelay();
+    }
+
+    private async Task HideMessageAfterDelay()
+    {
+        await Task.Delay(5000);
+        message = string.Empty;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void ClearMessage()
+    {
+        message = string.Empty;
+        StateHasChanged();
+    }
+
+    private void NavigateToSearch()
+    {
+        Navigation.NavigateTo("/search");
+    }
+}

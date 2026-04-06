@@ -1,0 +1,223 @@
+﻿@page "/user-profile/{userId}"
+@using BlazorFrontend.Models
+@using BlazorFrontend.Services
+@inject IChatService ChatService
+@inject IAuthService AuthService
+@inject NavigationManager Navigation
+@inject IUserProfileService UserProfileService
+
+<div class="contact-profile-page">
+    @if (isLoading)
+    {
+        <LoadingSpinner Text="Завантаження профілю..." />
+    }
+    else if (userProfile != null && userProfile.Success)
+    {
+        <div class="page-header">
+            <h1 class="page-title">Профіль користувача</h1>
+            <p class="page-subtitle">Перегляд профілю іншого користувача</p>
+        </div>
+
+        <div class="contact-profile-container">
+            <div class="contact-profile-card">
+                <div class="contact-avatar-section">
+                    <div class="contact-profile-avatar">
+                        @if (HasAvatar(userProfile))
+                        {
+                            <img src="@UserProfileService.GetAvatarUrl(userProfile.AvatarPath)"
+                                 alt="Аватар @userProfile.FirstName @userProfile.LastName"
+                                 class="avatar-image" 
+                                 onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+                        }
+                        <div class="avatar-placeholder" style="@(HasAvatar(userProfile) ? "display:none" : "")">
+                            @Utils.GetInitials(userProfile.FirstName, userProfile.LastName)
+                        </div>
+                    </div>
+                </div>
+
+                <div class="contact-user-info-section">
+                    <h3>@userProfile.FirstName @userProfile.LastName</h3>
+                    
+                    <div class="contact-user-details">
+                        <div class="contact-detail-item">
+                            <span class="contact-detail-label">Email:</span>
+                            <span class="contact-detail-value">@userProfile.Email</span>
+                        </div>
+
+                        @if (!string.IsNullOrEmpty(userProfile.LlamaId))
+                        {
+                            <div class="contact-detail-item">
+                                <span class="contact-detail-label">LlamaID:</span>
+                                <span class="contact-detail-value contact-profile-llamaid">@userProfile.LlamaId</span>
+                            </div>
+                        }
+
+                        @if (!string.IsNullOrEmpty(userProfile.PhoneNumber))
+                        {
+                            <div class="contact-detail-item">
+                                <span class="contact-detail-label">Телефон:</span>
+                                <span class="contact-detail-value">@userProfile.PhoneNumber</span>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            @if (!string.IsNullOrEmpty(userProfile.Bio))
+            {
+                <div class="contact-bio-card">
+                    <h5>Про себе</h5>
+                    <div class="contact-bio-text">@userProfile.Bio</div>
+                </div>
+            }
+
+            <div class="contact-profile-actions">
+                <button class="btn btn-back" @onclick="GoBack">
+                    Назад
+                </button>
+                <button class="btn btn-chat" @onclick="StartChat">
+                    Написати повідомлення
+                </button>
+            </div>
+        </div>
+    }
+    else
+    {
+        <EmptyState Icon="😔" Title="Профіль не знайдено">
+             <p>@(userProfile?.Message ?? "Не вдалося завантажити профіль користувача")</p>
+            <button class="btn btn-back" @onclick="GoBack" style="margin-top: 1rem;">
+                Назад до пошуку
+            </button>
+        </EmptyState>
+    }
+
+    @if (!string.IsNullOrEmpty(message))
+    {
+        <div class="alert-toast @alertClass">
+            <span class="alert-message">@message</span>
+            <button class="alert-close" @onclick="ClearMessage">×</button>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public string UserId { get; set; } = string.Empty;
+
+    private UserProfileResponse? userProfile;
+    private bool isLoading = true;
+    private string message = string.Empty;
+    private string alertClass = "alert-error";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!string.IsNullOrEmpty(UserId))
+        {
+            await LoadUserProfile();
+        }
+        else
+        {
+            ShowMessage("ID користувача не вказано", "alert-error");
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadUserProfile()
+    {
+        try
+        {
+            isLoading = true;
+            StateHasChanged();
+
+            userProfile = await UserProfileService.GetUserProfileAsync(UserId);
+            
+            if (userProfile == null || !userProfile.Success)
+            {
+                ShowMessage(userProfile?.Message ?? "Не вдалося завантажити профіль", "alert-error");
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowMessage("Помилка завантаження профілю: " + ex.Message, "alert-error");
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private bool HasAvatar(UserProfileResponse user)
+    {
+        return !string.IsNullOrEmpty(user.AvatarPath) && user.AvatarPath != "default-avatar.png";
+    }
+
+    private string GetAvatarUrl(UserProfileResponse user)
+    {
+        return UserProfileService.GetAvatarUrl(user.AvatarPath);
+    }
+
+    private void GoBack()
+    {
+        Navigation.NavigateTo("/search");
+    }
+
+    private async Task StartChat()
+    {
+        if (userProfile == null) return;
+
+        try
+        {
+            var currentUser = await AuthService.GetCurrentUser();
+            if (currentUser == null)
+            {
+                ShowMessage("Помилка: користувач не авторизований", "alert-error");
+                return;
+            }
+
+            var chatName = $"{currentUser.FirstName} та {userProfile.FirstName}";
+            var request = new CreateChatRequest
+            {
+                Name = chatName,
+                UserIds = new List<string> { UserId }
+            };
+
+            var result = await ChatService.CreateChatAsync(request);
+            if (result.Success)
+            {
+                ShowMessage("Чат створено! Переходимо до чатів...", "alert-success");
+                await Task.Delay(1500);
+                Navigation.NavigateTo("/chats");
+            }
+            else
+            {
+                ShowMessage("Помилка створення чату: " + result.Message, "alert-error");
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowMessage("Помилка: " + ex.Message, "alert-error");
+        }
+    }
+
+    private void ShowMessage(string msg, string type)
+    {
+        message = msg;
+        alertClass = type;
+        StateHasChanged();
+        _ = HideMessageAfterDelay();
+    }
+
+    private async Task HideMessageAfterDelay()
+    {
+        await Task.Delay(5000);
+        message = string.Empty;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void ClearMessage()
+    {
+        message = string.Empty;
+        StateHasChanged();
+    }
+}

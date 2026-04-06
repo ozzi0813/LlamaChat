@@ -1,0 +1,128 @@
+@using BlazorFrontend.Models
+@using BlazorFrontend.Services
+@using Microsoft.AspNetCore.Components.Forms
+@inject IAuthService AuthService
+@inject IUserProfileService UserProfileService
+
+<div class="edit-profile-card">
+    <h4 class="text-center">Редагувати профіль</h4>
+
+    <AlertMessage Message="@successMessage" Type="success" />
+    <AlertMessage Message="@errorMessage" Type="danger" />
+    <EditForm Model="editModel" OnValidSubmit="HandleSaveProfile">
+        <DataAnnotationsValidator />
+        <div class="row">
+            <div class="col-md-6">
+                <div class="form-group">
+                    <label for="firstName" class="form-label">Ім'я *</label>
+                    <InputText id="firstName" @bind-Value="editModel.FirstName" class="form-control" />
+                    <ValidationMessage For="@(() => editModel.FirstName)" />
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="form-group">
+                    <label for="lastName" class="form-label">Прізвище *</label>
+                    <InputText id="lastName" @bind-Value="editModel.LastName" class="form-control" />
+                    <ValidationMessage For="@(() => editModel.LastName)" />
+                </div>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label for="phoneNumber" class="form-label">Номер телефону</label>
+            <InputText id="phoneNumber" @bind-Value="editModel.PhoneNumber" class="form-control"
+                       placeholder="+380XXXXXXXXX" />
+            <div class="form-text">Введіть номер у міжнародному форматі</div>
+        </div>
+
+        <div class="form-group">
+            <label for="bio" class="form-label">Про себе</label>
+            <textarea id="bio" @bind="editModel.Bio" class="form-control"
+                      rows="4" placeholder="Розкажіть трохи про себе..."></textarea>
+            <div class="form-text">Максимум 500 символів</div>
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary" disabled="@isSaving">
+                @if (isSaving)
+                {
+                    <span class="spinner-border spinner-border-sm me-2" role="status"></span>
+                }
+                Зберегти зміни
+            </button>
+            <button type="button" class="btn btn-secondary" @onclick="ResetForm" disabled="@isSaving">
+                Скасувати
+            </button>
+        </div>
+    </EditForm>
+</div>
+
+@code {
+    [Parameter] public EventCallback OnProfileUpdated { get; set; }
+
+    private bool isSaving = false;
+    private string? successMessage;
+    private string? errorMessage;
+    private UpdateProfileRequest editModel = new();
+
+    protected override void OnInitialized()
+    {
+        LoadUserData();
+    }
+
+    private void LoadUserData()
+    {
+        var user = AuthService.CurrentUser;
+        if (user != null)
+        {
+            editModel = new UpdateProfileRequest
+            {
+                FirstName = user.FirstName,
+                LastName = user.LastName,
+                PhoneNumber = user.PhoneNumber,
+                Bio = user.Bio
+            };
+        }
+    }
+
+    private async Task HandleSaveProfile()
+    {
+        isSaving = true;
+        successMessage = null;
+        errorMessage = null;
+
+        try
+        {
+            var result = await UserProfileService.UpdateProfileAsync(editModel);
+
+            if (result.Success)
+            {
+                successMessage = "Профіль успішно оновлено!";
+                await OnProfileUpdated.InvokeAsync(); 
+                LoadUserData(); 
+            }
+            else
+            {
+                errorMessage = result.Message ?? "Помилка при оновленні профілю";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Помилка: {ex.Message}";
+        }
+        finally
+        {
+            isSaving = false;
+            StateHasChanged();
+        }
+    }
+
+    private void ResetForm()
+    {
+        LoadUserData();
+        successMessage = null;
+        errorMessage = null;
+    }
+    private void ClearSuccessMessage() => successMessage = null;
+    private void ClearErrorMessage() => errorMessage = null;
+}
