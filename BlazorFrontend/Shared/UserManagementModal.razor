@@ -1,6 +1,7 @@
 ﻿@using BlazorFrontend.Models
 @using BlazorFrontend.Services
 @inject IChatService ChatService
+@inject IAuthService AuthService
 @inject ILogger<UserManagementModal> Logger
 @implements IDisposable
 
@@ -85,21 +86,20 @@
                                     <div class="modal-user-info">
                                         <div class="modal-user-name">
                                             @user.FirstName @user.LastName
-                                            @if (user.IsCurrentUser)
+                                            @if (user.Id == currentUserId)
                                             {
                                                 <span class="modal-user-badge">Ви</span>
                                             }
                                         </div>
                                         <div class="modal-user-email">@user.Email</div>
-                                        <div class="modal-user-joined">Приєднався: @user.JoinedAt.ToString("dd.MM.yyyy")</div>
                                     </div>
-                                    @if (!user.IsCurrentUser)
+                                    @if (user.Id != currentUserId)
                                     {
                                         <div class="modal-user-actions">
                                             <button class="modal-btn-remove btn btn-danger btn-sm"
-                                                @onclick="() => RemoveUserFromChat(user.UserId)"
-                                                disabled="@isRemovingUser"
-                                                style="min-width: 80px; height: 32px;">
+                                                    @onclick="() => RemoveUserFromChat(user.Id)"
+                                                    disabled="@isRemovingUser"
+                                                    style="min-width: 80px; height: 32px;">
                                                 @if (isRemovingUser)
                                                 {
                                                     <span class="spinner-border spinner-border-sm me-1"></span>
@@ -107,7 +107,7 @@
                                                 Видалити
                                             </button>
                                         </div>
-                                }
+                                    }
                                 </div>
                             }
                         }
@@ -124,9 +124,10 @@
     [Parameter] public EventCallback OnClose { get; set; }
     [Parameter] public EventCallback OnUsersChanged { get; set; }
 
-    private List<ChatUserDetail> chatUsers = new();
-    private List<UserSearchResponse> searchResults = new();
+    private List<UserDto> chatUsers = new();
+    private List<UserDto> searchResults = new();
     private string searchTerm = string.Empty;
+    private string? currentUserId;
     
     private bool isLoadingUsers = false;
     private bool isSearching = false;
@@ -135,8 +136,10 @@
     
     private System.Threading.Timer? searchTimer;
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
+        currentUserId = await AuthService.GetCurrentUserId();
+
         searchTimer = new System.Threading.Timer(async _ =>
         {
             await InvokeAsync(async () =>
@@ -182,7 +185,7 @@
         catch (Exception ex)
         {
             Logger?.LogError(ex, "Помилка завантаження учасників");
-            chatUsers = new List<ChatUserDetail>();
+            chatUsers = new List<UserDto>();
         }
         finally
         {
@@ -211,7 +214,7 @@
         catch (Exception ex)
         {
             Logger?.LogError(ex, "Помилка пошуку");
-            searchResults = new List<UserSearchResponse>();
+            searchResults = new List<UserDto>();
         }
         finally
         {

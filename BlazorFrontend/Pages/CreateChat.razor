@@ -68,7 +68,7 @@
                             <span style="pointer-events: none;">Видалити</span>
                         </button>
                     }
-                    </div>
+                </div>
                 
                 @if (!string.IsNullOrEmpty(uploadStatus))
                 {
@@ -77,6 +77,7 @@
                     </div>
                 }
             </div>
+            
             @if (!string.IsNullOrEmpty(successMessage))
             {
                 <div class="alert alert-success">@successMessage</div>
@@ -132,15 +133,11 @@
         {
             var result = await ChatService.CreateChatAsync(createModel);
             
-            if (result.Success)
+            if (result.Success && result.Data != null)
             {
                 if (selectedWallpaperFile != null && selectedWallpaperData != null)
                 {
-                    var chatId = await GetChatIdFromResponse(result);
-                    if (chatId.HasValue)
-                    {
-                        await UploadWallpaperForNewChat(chatId.Value);
-                    }
+                    await UploadWallpaperForNewChat(result.Data.Id);
                 }
                 
                 successMessage = "Чат успішно створено!";
@@ -226,19 +223,6 @@
         uploadStatus = string.Empty;
         selectedWallpaperData = null;
         StateHasChanged();
-    }
-
-    private async Task<int?> GetChatIdFromResponse(ApiResponse response)
-    {
-        try
-        {
-            var chats = await ChatService.GetMyChatsAsync();
-            return chats.OrderByDescending(c => c.CreatedAt).FirstOrDefault()?.Id;
-        }
-        catch
-        {
-            return null;
-        }
     }
 
     private async Task UploadWallpaperForNewChat(int chatId)

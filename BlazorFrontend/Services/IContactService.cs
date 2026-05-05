@@ -4,9 +4,9 @@ namespace BlazorFrontend.Services
 {
     public interface IContactService
     {
-        Task<ApiResponse> AddContactAsync(AddContactRequest request);
+        Task<ApiResponse<ContactResponse>> AddContactAsync(AddContactRequest request);
         Task<List<ContactResponse>> GetMyContactsAsync();
-        Task<ApiResponse> RemoveContactAsync(string contactUserId);
-        Task<List<ContactSearchResponse>> SearchUsersAsync(string searchTerm);
+        Task<ApiResponse<object>> RemoveContactAsync(string contactUserId);
+        Task<List<UserDto>> SearchUsersAsync(string searchTerm);
     }
 }

@@ -4,7 +4,6 @@ using AuthAPI.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
-using System.Text.Json;
 
 namespace AuthAPI.Services
 {
@@ -47,6 +46,13 @@ namespace AuthAPI.Services
                     .Include(cu => cu.Chat)
                         .ThenInclude(c => c.Messages)
                             .ThenInclude(m => m.User)
+                    .Include(cu => cu.Chat)
+                        .ThenInclude(c => c.Messages)
+                            .ThenInclude(m => m.Tags)
+                                .ThenInclude(t => t.TaggedUser) 
+                    .Include(cu => cu.Chat)
+                        .ThenInclude(c => c.Messages)
+                            .ThenInclude(m => m.HiddenFor) 
                     .AsSplitQuery()
                     .Select(cu => new { cu.Chat, cu.LastReadMessageId })
                     .ToListAsync();
@@ -83,7 +89,7 @@ namespace AuthAPI.Services
                             JoinedAt = cu.JoinedAt,
                             IsCurrentUser = cu.UserId == currentUserId
                         }).ToList(),
-                        LastMessage = lastMessage != null ? await MapMessageToResponse(lastMessage, currentUserId) : null,
+                        LastMessage = lastMessage != null ? MapMessageToResponse(lastMessage, currentUserId) : null,
                         UnreadMessagesCount = unreadCount
                     });
                 }
@@ -454,65 +460,38 @@ namespace AuthAPI.Services
         {
             if (message.IsDeleted) return false;
 
-            if (!string.IsNullOrEmpty(message.DeletedForUsers))
+            if (message.HiddenFor != null && message.HiddenFor.Any(h => h.UserId == userId))
             {
-                try
-                {
-                    var deletedForUsers = JsonSerializer.Deserialize<List<string>>(message.DeletedForUsers);
-                    if (deletedForUsers != null && deletedForUsers.Contains(userId))
-                    {
-                        return false;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Error deserializing DeletedForUsers for message {MessageId}", message.Id);
-                    return false;
-                }
+                return false;
             }
             return true;
         }
 
-        private async Task<List<TaggedUserInfo>> GetTaggedUsersInfo(ChatMessage message)
+        private ChatMessageResponse MapMessageToResponse(ChatMessage message, string currentUserId)
         {
-            var taggedLlamaIds = new List<string>();
-            if (!string.IsNullOrEmpty(message.TaggedLlamaIds))
-            {
-                try
-                {
-                    taggedLlamaIds = JsonSerializer.Deserialize<List<string>>(message.TaggedLlamaIds) ?? new List<string>();
-                }
-                catch { }
-            }
+            bool shouldShow = ShouldShowMessageForUser(message, currentUserId);
 
             var taggedUsersInfo = new List<TaggedUserInfo>();
+            var taggedLlamaIds = new List<string>();
 
-            if (taggedLlamaIds.Any())
+            if (message.Tags != null)
             {
-                var users = await _context.Users
-                    .Where(u => taggedLlamaIds.Contains(u.LlamaId))
-                    .ToListAsync();
-
-                foreach (var user in users)
+                foreach (var tag in message.Tags)
                 {
-                    taggedUsersInfo.Add(new TaggedUserInfo
+                    if (tag.TaggedUser != null)
                     {
-                        UserId = user.Id,
-                        LlamaId = user.LlamaId ?? string.Empty,
-                        FirstName = user.FirstName ?? string.Empty,
-                        LastName = user.LastName ?? string.Empty,
-                        Email = user.Email ?? string.Empty
-                    });
+                        taggedLlamaIds.Add(tag.TaggedUser.LlamaId ?? string.Empty);
+                        taggedUsersInfo.Add(new TaggedUserInfo
+                        {
+                            UserId = tag.TaggedUser.Id,
+                            LlamaId = tag.TaggedUser.LlamaId ?? string.Empty,
+                            FirstName = tag.TaggedUser.FirstName ?? string.Empty,
+                            LastName = tag.TaggedUser.LastName ?? string.Empty,
+                            Email = tag.TaggedUser.Email ?? string.Empty
+                        });
+                    }
                 }
             }
-
-            return taggedUsersInfo;
-        }
-
-        private async Task<ChatMessageResponse> MapMessageToResponse(ChatMessage message, string currentUserId)
-        {
-            var taggedUsersInfo = await GetTaggedUsersInfo(message);
-            bool shouldShow = ShouldShowMessageForUser(message, currentUserId);
 
             return new ChatMessageResponse
             {
@@ -527,8 +506,8 @@ namespace AuthAPI.Services
                 IsDeleted = message.IsDeleted,
                 DeletedForMe = !shouldShow,
                 TaggedUsersInfo = taggedUsersInfo,
-                TaggedLlamaIds = JsonSerializer.Deserialize<List<string>>(message.TaggedLlamaIds ?? "[]") ?? new List<string>(),
-                TaggedUsers = JsonSerializer.Deserialize<List<string>>(message.TaggedUsers ?? "[]") ?? new List<string>(),
+                TaggedLlamaIds = taggedLlamaIds,
+                TaggedUsers = new List<string>() 
             };
         }
     }

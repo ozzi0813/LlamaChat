@@ -1,10 +1,10 @@
 ﻿using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
-using AuthAPI.Models; 
+using AuthAPI.Models;
 
 namespace AuthAPI.Data
 {
-    public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
+    public class ApplicationDbContext : IdentityUserContext<ApplicationUser>
     {
         public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
             : base(options)
@@ -16,7 +16,9 @@ namespace AuthAPI.Data
         public DbSet<ChatUser> ChatUsers { get; set; }
         public DbSet<Contact> Contacts { get; set; }
         public DbSet<MessageRead> MessageReads { get; set; }
-        public DbSet<FileAttachment> FileAttachments { get; set; } 
+        public DbSet<FileAttachment> FileAttachments { get; set; }
+        public DbSet<MessageTag> MessageTags { get; set; }
+        public DbSet<HiddenMessage> HiddenMessages { get; set; }
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
@@ -109,7 +111,37 @@ namespace AuthAPI.Data
                 entity.HasOne(f => f.Message)
                       .WithMany()
                       .HasForeignKey(f => f.MessageId)
-                      .OnDelete(DeleteBehavior.Cascade); 
+                      .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            builder.Entity<MessageTag>(entity =>
+            {
+                entity.HasKey(mt => mt.Id);
+
+                entity.HasOne(mt => mt.Message)
+                      .WithMany(m => m.Tags)
+                      .HasForeignKey(mt => mt.MessageId)
+                      .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(mt => mt.TaggedUser)
+                      .WithMany()
+                      .HasForeignKey(mt => mt.TaggedUserId)
+                      .OnDelete(DeleteBehavior.NoAction);
+            });
+
+            builder.Entity<HiddenMessage>(entity =>
+            {
+                entity.HasKey(hm => hm.Id);
+
+                entity.HasOne(hm => hm.Message)
+                      .WithMany(m => m.HiddenFor)
+                      .HasForeignKey(hm => hm.MessageId)
+                      .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasOne(hm => hm.User)
+                      .WithMany()
+                      .HasForeignKey(hm => hm.UserId)
+                      .OnDelete(DeleteBehavior.NoAction);
             });
         }
     }

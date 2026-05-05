@@ -4,7 +4,6 @@ using AuthAPI.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
-using System.Text.Json;
 
 namespace AuthAPI.Services
 {
@@ -45,13 +44,15 @@ namespace AuthAPI.Services
                 var messages = await _context.ChatMessages
                     .Where(m => m.ChatId == chatId)
                     .Include(m => m.User)
+                    .Include(m => m.Tags).ThenInclude(t => t.TaggedUser)
+                    .Include(m => m.HiddenFor)
                     .OrderBy(m => m.SentAt)
                     .ToListAsync();
 
                 var response = new List<ChatMessageResponse>();
                 foreach (var message in messages)
                 {
-                    response.Add(await MapMessageToResponse(message, currentUserId));
+                    response.Add(MapMessageToResponse(message, currentUserId));
                 }
 
                 return new ApiResponse<List<ChatMessageResponse>> { Success = true, Data = response };
@@ -74,8 +75,6 @@ namespace AuthAPI.Services
                 if (user == null)
                     return new ApiResponse<ChatMessageResponse> { Success = false, Message = "Користувач не знайдений" };
 
-                var (taggedUserIds, taggedUsersInfo) = await ProcessTags(taggedLlamaIds);
-
                 var message = new ChatMessage
                 {
                     ChatId = chatId,
@@ -83,16 +82,33 @@ namespace AuthAPI.Services
                     Content = content.Trim(),
                     SentAt = DateTime.UtcNow,
                     ImageUrl = null,
-                    TaggedUsers = taggedUserIds != null ? JsonSerializer.Serialize(taggedUserIds) : null,
-                    TaggedLlamaIds = taggedLlamaIds != null ? JsonSerializer.Serialize(taggedLlamaIds) : null
+                    Tags = new List<MessageTag>()
                 };
+
+                if (taggedLlamaIds != null && taggedLlamaIds.Any())
+                {
+                    // Виправлено: додано перевірку u.LlamaId != null
+                    var taggedUsers = await _userManager.Users
+                        .Where(u => u.LlamaId != null && taggedLlamaIds.Contains(u.LlamaId))
+                        .ToListAsync();
+
+                    foreach (var tu in taggedUsers)
+                    {
+                        message.Tags.Add(new MessageTag { TaggedUserId = tu.Id });
+                    }
+                }
 
                 _context.ChatMessages.Add(message);
                 await _context.SaveChangesAsync();
                 await MarkMessagesAsReadAsync(chatId, currentUserId);
 
                 await _context.Entry(message).Reference(m => m.User).LoadAsync();
-                var messageResponse = await MapMessageToResponse(message, currentUserId, taggedUsersInfo);
+                foreach (var tag in message.Tags)
+                {
+                    await _context.Entry(tag).Reference(t => t.TaggedUser).LoadAsync();
+                }
+
+                var messageResponse = MapMessageToResponse(message, currentUserId);
 
                 await _hubContext.Clients.Group($"chat_{chatId}").SendAsync("ReceiveMessage", messageResponse);
                 await NotifyChatListUpdate(chatId);
@@ -118,8 +134,6 @@ namespace AuthAPI.Services
                 if (!saveResult.Success || string.IsNullOrEmpty(saveResult.RelativePath))
                     return new ApiResponse<ChatMessageResponse> { Success = false, Message = saveResult.Message };
 
-                var (taggedUserIds, taggedUsersInfo) = await ProcessTags(taggedLlamaIds);
-
                 var message = new ChatMessage
                 {
                     ChatId = chatId,
@@ -127,16 +141,33 @@ namespace AuthAPI.Services
                     Content = caption?.Trim() ?? string.Empty,
                     ImageUrl = saveResult.RelativePath,
                     SentAt = DateTime.UtcNow,
-                    TaggedUsers = taggedUserIds != null ? JsonSerializer.Serialize(taggedUserIds) : null,
-                    TaggedLlamaIds = taggedLlamaIds != null ? JsonSerializer.Serialize(taggedLlamaIds) : null
+                    Tags = new List<MessageTag>()
                 };
+
+                if (taggedLlamaIds != null && taggedLlamaIds.Any())
+                {
+                    // Виправлено: додано перевірку u.LlamaId != null
+                    var taggedUsers = await _userManager.Users
+                        .Where(u => u.LlamaId != null && taggedLlamaIds.Contains(u.LlamaId))
+                        .ToListAsync();
+
+                    foreach (var tu in taggedUsers)
+                    {
+                        message.Tags.Add(new MessageTag { TaggedUserId = tu.Id });
+                    }
+                }
 
                 _context.ChatMessages.Add(message);
                 await _context.SaveChangesAsync();
                 await MarkMessagesAsReadAsync(chatId, currentUserId);
 
                 await _context.Entry(message).Reference(m => m.User).LoadAsync();
-                var messageResponse = await MapMessageToResponse(message, currentUserId, taggedUsersInfo);
+                foreach (var tag in message.Tags)
+                {
+                    await _context.Entry(tag).Reference(t => t.TaggedUser).LoadAsync();
+                }
+
+                var messageResponse = MapMessageToResponse(message, currentUserId);
 
                 await _hubContext.Clients.Group($"chat_{chatId}").SendAsync("ReceiveMessage", messageResponse);
                 await NotifyChatListUpdate(chatId);
@@ -157,6 +188,8 @@ namespace AuthAPI.Services
                 var message = await _context.ChatMessages
                     .Include(m => m.Chat).ThenInclude(c => c.ChatUsers)
                     .Include(m => m.User)
+                    .Include(m => m.Tags).ThenInclude(t => t.TaggedUser)
+                    .Include(m => m.HiddenFor)
                     .FirstOrDefaultAsync(m => m.Id == messageId);
 
                 if (message == null)
@@ -173,26 +206,21 @@ namespace AuthAPI.Services
                         return new ApiResponse<ChatMessageResponse> { Success = false, Message = "Ви можете видаляти для всіх тільки свої повідомлення" };
 
                     message.IsDeleted = true;
-                    message.DeletedForUsers = null;
+
+                    // Виправлено: використовуємо універсальний метод видалення
+                    _context.RemoveRange(message.HiddenFor);
                 }
                 else
                 {
-                    var deletedForUsers = new List<string>();
-                    if (!string.IsNullOrEmpty(message.DeletedForUsers))
+                    if (!message.HiddenFor.Any(h => h.UserId == currentUserId))
                     {
-                        deletedForUsers = JsonSerializer.Deserialize<List<string>>(message.DeletedForUsers) ?? new List<string>();
+                        message.HiddenFor.Add(new HiddenMessage { UserId = currentUserId, HiddenAt = DateTime.UtcNow });
                     }
-                    if (!deletedForUsers.Contains(currentUserId))
-                    {
-                        deletedForUsers.Add(currentUserId);
-                    }
-                    message.DeletedForUsers = JsonSerializer.Serialize(deletedForUsers);
                 }
 
                 await _context.SaveChangesAsync();
 
-                var messageResponse = await MapMessageToResponse(message, currentUserId);
-                messageResponse.DeletedForMe = true;
+                var messageResponse = MapMessageToResponse(message, currentUserId);
                 if (message.IsDeleted) messageResponse.Content = "Це повідомлення було видалено";
 
                 if (deleteForEveryone)
@@ -294,6 +322,7 @@ namespace AuthAPI.Services
             try
             {
                 var message = await _context.ChatMessages
+                    .Include(m => m.HiddenFor)
                     .FirstOrDefaultAsync(m => m.Id == messageId);
 
                 if (message == null)
@@ -314,33 +343,6 @@ namespace AuthAPI.Services
             }
         }
 
-        private async Task<(List<string>? UserIds, List<TaggedUserInfo>? UserInfo)> ProcessTags(List<string>? taggedLlamaIds)
-        {
-            if (taggedLlamaIds == null || !taggedLlamaIds.Any())
-                return (null, null);
-
-            var taggedUserIds = new List<string>();
-            var taggedUsersInfo = new List<TaggedUserInfo>();
-
-            foreach (var llamaId in taggedLlamaIds)
-            {
-                var user = await _userManager.Users.FirstOrDefaultAsync(u => u.LlamaId == llamaId);
-                if (user != null)
-                {
-                    taggedUserIds.Add(user.Id);
-                    taggedUsersInfo.Add(new TaggedUserInfo
-                    {
-                        UserId = user.Id,
-                        LlamaId = user.LlamaId ?? string.Empty,
-                        FirstName = user.FirstName ?? string.Empty,
-                        LastName = user.LastName ?? string.Empty,
-                        Email = user.Email ?? string.Empty
-                    });
-                }
-            }
-            return (taggedUserIds, taggedUsersInfo);
-        }
-
         private async Task NotifyChatListUpdate(int chatId)
         {
             var chatUserIds = await _context.ChatUsers
@@ -357,26 +359,39 @@ namespace AuthAPI.Services
         private bool ShouldShowMessageForUser(ChatMessage message, string userId)
         {
             if (message.IsDeleted) return false;
-            if (!string.IsNullOrEmpty(message.DeletedForUsers))
+
+            if (message.HiddenFor != null && message.HiddenFor.Any(h => h.UserId == userId))
             {
-                try
-                {
-                    var deletedFor = JsonSerializer.Deserialize<List<string>>(message.DeletedForUsers);
-                    return deletedFor == null || !deletedFor.Contains(userId);
-                }
-                catch { return false; }
+                return false;
             }
             return true;
         }
 
-        private async Task<ChatMessageResponse> MapMessageToResponse(ChatMessage message, string currentUserId, List<TaggedUserInfo>? taggedUsersInfo = null)
+        private ChatMessageResponse MapMessageToResponse(ChatMessage message, string currentUserId)
         {
-            if (taggedUsersInfo == null)
-            {
-                var (ids, info) = await ProcessTags(JsonSerializer.Deserialize<List<string>>(message.TaggedLlamaIds ?? "[]"));
-                taggedUsersInfo = info ?? new List<TaggedUserInfo>();
-            }
             bool shouldShow = ShouldShowMessageForUser(message, currentUserId);
+
+            var taggedUsersInfo = new List<TaggedUserInfo>();
+            var taggedLlamaIds = new List<string>();
+
+            if (message.Tags != null)
+            {
+                foreach (var tag in message.Tags)
+                {
+                    if (tag.TaggedUser != null)
+                    {
+                        taggedLlamaIds.Add(tag.TaggedUser.LlamaId ?? string.Empty);
+                        taggedUsersInfo.Add(new TaggedUserInfo
+                        {
+                            UserId = tag.TaggedUser.Id,
+                            LlamaId = tag.TaggedUser.LlamaId ?? string.Empty,
+                            FirstName = tag.TaggedUser.FirstName ?? string.Empty,
+                            LastName = tag.TaggedUser.LastName ?? string.Empty,
+                            Email = tag.TaggedUser.Email ?? string.Empty
+                        });
+                    }
+                }
+            }
 
             return new ChatMessageResponse
             {
@@ -391,8 +406,8 @@ namespace AuthAPI.Services
                 IsDeleted = message.IsDeleted,
                 DeletedForMe = !shouldShow,
                 TaggedUsersInfo = taggedUsersInfo,
-                TaggedLlamaIds = JsonSerializer.Deserialize<List<string>>(message.TaggedLlamaIds ?? "[]") ?? new List<string>(),
-                TaggedUsers = JsonSerializer.Deserialize<List<string>>(message.TaggedUsers ?? "[]") ?? new List<string>(),
+                TaggedLlamaIds = taggedLlamaIds,
+                TaggedUsers = new List<string>()
             };
         }
     }

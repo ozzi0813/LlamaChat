@@ -340,8 +340,8 @@
     private ChatResponse? selectedChat;
     private List<ChatMessageResponse> messages = new();
     
-    private List<UserSearchResponse> userSuggestions = new();
-    private List<TaggedUserInfo> selectedTags = new();
+    private List<UserDto> userSuggestions = new();
+    private List<UserDto> selectedTags = new();
     private List<string> typingUsers = new();
     private string newMessage = string.Empty;
     private string? currentUserId;
@@ -574,11 +574,14 @@
         try
         {
             var messageContent = newMessage.Trim();
-            var taggedLlamaIds = selectedTags.Select(t => t.LlamaId).ToList();
+            var taggedLlamaIds = selectedTags.Select(t => t.LlamaId).Where(id => !string.IsNullOrEmpty(id)).Cast<string>().ToList();
             
             foreach (var tag in selectedTags)
             {
-                messageContent = messageContent.Replace($"@{tag.LlamaId}", "").Trim();
+                if (!string.IsNullOrEmpty(tag.LlamaId))
+                {
+                    messageContent = messageContent.Replace($"@{tag.LlamaId}", "").Trim();
+                }
             }
             
             var tempMessageId = _tempMessageCounter--;
@@ -681,7 +684,7 @@
         StateHasChanged();
 
         var caption = newMessage;
-        var tags = selectedTags.Select(t => t.LlamaId).ToList();
+        var tags = selectedTags.Select(t => t.LlamaId).Where(id => !string.IsNullOrEmpty(id)).Cast<string>().ToList();
         
         newMessage = string.Empty;
         selectedTags.Clear();
@@ -803,21 +806,12 @@
         }, null, 300, Timeout.Infinite);
     }
 
-    private void SelectUserForTagging(UserSearchResponse user)
+    private void SelectUserForTagging(UserDto user)
     {
         if (selectedTags.Any(t => t.LlamaId == user.LlamaId))
             return;
 
-        var taggedUser = new TaggedUserInfo
-        {
-            UserId = user.Id,
-            LlamaId = user.LlamaId,
-            FirstName = user.FirstName,
-            LastName = user.LastName,
-            Email = user.Email
-        };
-
-        selectedTags.Add(taggedUser);
+        selectedTags.Add(user);
         
         if (newMessage.Contains("@"))
         {
@@ -834,7 +828,7 @@
         StateHasChanged();
     }
 
-    private void RemoveTag(TaggedUserInfo tag)
+    private void RemoveTag(UserDto tag)
     {
         selectedTags.Remove(tag);
         StateHasChanged();
@@ -1081,15 +1075,9 @@
         
         try
         {
-            ApiResponse result;
-            if (forEveryone)
-            {
-                result = await ChatService.DeleteChatAsync(chatToDelete.Id);
-            }
-            else
-            {
-                result = await ChatService.LeaveChatAsync(chatToDelete.Id);
-            }
+            var result = forEveryone 
+                ? await ChatService.DeleteChatAsync(chatToDelete.Id)
+                : await ChatService.LeaveChatAsync(chatToDelete.Id);
 
             if (result.Success)
             {

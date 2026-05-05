@@ -4,7 +4,6 @@ using Microsoft.JSInterop;
 using System.Net.Http.Headers;
 using Microsoft.AspNetCore.Components;
 using System.Text.Json;
-using Microsoft.AspNetCore.Components.Forms;
 
 namespace BlazorFrontend.Services
 {
@@ -16,7 +15,7 @@ namespace BlazorFrontend.Services
         private readonly NavigationManager _navigationManager;
 
         public bool IsAuthenticated { get; private set; }
-        public UserInfo? CurrentUser { get; private set; }
+        public UserDto? CurrentUser { get; private set; }
         public event Action? OnAuthStateChanged;
 
         private string? _authToken;
@@ -87,9 +86,9 @@ namespace BlazorFrontend.Services
             }
         }
 
-        public async Task<AuthResponse> LoginAsync(LoginRequest model)
+        public async Task<AuthResponseDto> LoginAsync(LoginRequest model)
         {
-            if (_disposed) return new AuthResponse { Success = false, Message = "Service disposed" };
+            if (_disposed) return new AuthResponseDto { Success = false, Message = "Service disposed" };
 
             try
             {
@@ -97,7 +96,7 @@ namespace BlazorFrontend.Services
             }
             catch (ObjectDisposedException)
             {
-                return new AuthResponse { Success = false, Message = "Service disposed" };
+                return new AuthResponseDto { Success = false, Message = "Service disposed" };
             }
 
             try
@@ -108,7 +107,7 @@ namespace BlazorFrontend.Services
 
                 if (response.IsSuccessStatusCode)
                 {
-                    var result = ParseJson<AuthResponse>(responseContent);
+                    var result = ParseJson<AuthResponseDto>(responseContent);
                     if (result?.Success == true && !string.IsNullOrEmpty(result.Token) && result.User != null)
                     {
                         await SaveAuthData(result.Token, result.User);
@@ -116,12 +115,12 @@ namespace BlazorFrontend.Services
                     }
                 }
 
-                return ParseJson<AuthResponse>(responseContent) ?? new AuthResponse { Success = false, Message = "Login failed" };
+                return ParseJson<AuthResponseDto>(responseContent) ?? new AuthResponseDto { Success = false, Message = "Login failed" };
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Login error");
-                return new AuthResponse { Success = false, Message = $"Network error: {ex.Message}" };
+                return new AuthResponseDto { Success = false, Message = $"Network error: {ex.Message}" };
             }
             finally
             {
@@ -129,9 +128,9 @@ namespace BlazorFrontend.Services
             }
         }
 
-        public async Task<AuthResponse> RegisterAsync(RegisterRequest model)
+        public async Task<AuthResponseDto> RegisterAsync(RegisterRequest model)
         {
-            if (_disposed) return new AuthResponse { Success = false, Message = "Service disposed" };
+            if (_disposed) return new AuthResponseDto { Success = false, Message = "Service disposed" };
 
             try
             {
@@ -139,7 +138,7 @@ namespace BlazorFrontend.Services
             }
             catch (ObjectDisposedException)
             {
-                return new AuthResponse { Success = false, Message = "Service disposed" };
+                return new AuthResponseDto { Success = false, Message = "Service disposed" };
             }
 
             try
@@ -150,7 +149,7 @@ namespace BlazorFrontend.Services
 
                 if (response.IsSuccessStatusCode)
                 {
-                    var result = ParseJson<AuthResponse>(responseContent);
+                    var result = ParseJson<AuthResponseDto>(responseContent);
                     if (result?.Success == true && !string.IsNullOrEmpty(result.Token) && result.User != null)
                     {
                         await SaveAuthData(result.Token, result.User);
@@ -158,12 +157,12 @@ namespace BlazorFrontend.Services
                     }
                 }
 
-                return ParseJson<AuthResponse>(responseContent) ?? new AuthResponse { Success = false, Message = "Registration failed" };
+                return ParseJson<AuthResponseDto>(responseContent) ?? new AuthResponseDto { Success = false, Message = "Registration failed" };
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Registration error");
-                return new AuthResponse { Success = false, Message = $"Network error: {ex.Message}" };
+                return new AuthResponseDto { Success = false, Message = $"Network error: {ex.Message}" };
             }
             finally
             {
@@ -198,7 +197,7 @@ namespace BlazorFrontend.Services
             return user?.Id;
         }
 
-        public async Task<UserInfo?> GetCurrentUser()
+        public async Task<UserDto?> GetCurrentUser()
         {
             if (CurrentUser != null) return CurrentUser;
             await LoadCurrentUser();
@@ -255,12 +254,12 @@ namespace BlazorFrontend.Services
                     {
                         if (root.TryGetProperty("data", out var dataElement))
                         {
-                            var user = ParseJson<UserInfo>(dataElement.ToString());
+                            var user = ParseJson<UserDto>(dataElement.ToString());
                             if (user != null) { CurrentUser = user; return; }
                         }
                         if (root.TryGetProperty("user", out var userElement))
                         {
-                            var user = ParseJson<UserInfo>(userElement.ToString());
+                            var user = ParseJson<UserDto>(userElement.ToString());
                             if (user != null) { CurrentUser = user; return; }
                         }
                     }
@@ -274,7 +273,7 @@ namespace BlazorFrontend.Services
             }
         }
 
-        private async Task SaveAuthData(string token, UserInfo user)
+        private async Task SaveAuthData(string token, UserDto user)
         {
             if (_disposed) return;
             try

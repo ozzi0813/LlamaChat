@@ -11,7 +11,7 @@
     {
         <LoadingSpinner Text="Завантаження профілю..." />
     }
-    else if (userProfile != null && userProfile.Success)
+    else if (userProfile != null)
     {
         <div class="page-header">
             <h1 class="page-title">Профіль користувача</h1>
@@ -84,7 +84,7 @@
     else
     {
         <EmptyState Icon="😔" Title="Профіль не знайдено">
-             <p>@(userProfile?.Message ?? "Не вдалося завантажити профіль користувача")</p>
+             <p>@(profileError ?? "Не вдалося завантажити профіль користувача")</p>
             <button class="btn btn-back" @onclick="GoBack" style="margin-top: 1rem;">
                 Назад до пошуку
             </button>
@@ -104,10 +104,11 @@
     [Parameter]
     public string UserId { get; set; } = string.Empty;
 
-    private UserProfileResponse? userProfile;
+    private UserDto? userProfile;
     private bool isLoading = true;
     private string message = string.Empty;
     private string alertClass = "alert-error";
+    private string? profileError = null;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -129,16 +130,22 @@
             isLoading = true;
             StateHasChanged();
 
-            userProfile = await UserProfileService.GetUserProfileAsync(UserId);
+            var response = await UserProfileService.GetUserProfileAsync(UserId);
             
-            if (userProfile == null || !userProfile.Success)
+            if (response != null && response.Success && response.Data != null)
             {
-                ShowMessage(userProfile?.Message ?? "Не вдалося завантажити профіль", "alert-error");
+                userProfile = response.Data;
+            }
+            else
+            {
+                profileError = response?.Message ?? "Не вдалося завантажити профіль";
+                ShowMessage(profileError, "alert-error");
             }
         }
         catch (Exception ex)
         {
-            ShowMessage("Помилка завантаження профілю: " + ex.Message, "alert-error");
+            profileError = "Помилка завантаження профілю: " + ex.Message;
+            ShowMessage(profileError, "alert-error");
         }
         finally
         {
@@ -147,14 +154,9 @@
         }
     }
 
-    private bool HasAvatar(UserProfileResponse user)
+    private bool HasAvatar(UserDto user)
     {
         return !string.IsNullOrEmpty(user.AvatarPath) && user.AvatarPath != "default-avatar.png";
-    }
-
-    private string GetAvatarUrl(UserProfileResponse user)
-    {
-        return UserProfileService.GetAvatarUrl(user.AvatarPath);
     }
 
     private void GoBack()

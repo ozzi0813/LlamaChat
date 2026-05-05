@@ -23,11 +23,33 @@ namespace AuthAPI.Models
         public int ChatId { get; set; }
         public string UserId { get; set; } = string.Empty;
         public bool IsDeleted { get; set; } = false;
-        public string? DeletedForUsers { get; set; }
-        public string? TaggedUsers { get; set; }
-        public string? TaggedLlamaIds { get; set; }
+
         public ICollection<MessageRead> ReadBy { get; set; } = new List<MessageRead>();
+        public ICollection<MessageTag> Tags { get; set; } = new List<MessageTag>();
+        public ICollection<HiddenMessage> HiddenFor { get; set; } = new List<HiddenMessage>();
+
         public Chat Chat { get; set; } = null!;
+        public ApplicationUser User { get; set; } = null!;
+    }
+
+    public class MessageTag
+    {
+        public int Id { get; set; }
+        public int MessageId { get; set; }
+        public string TaggedUserId { get; set; } = string.Empty;
+
+        public ChatMessage Message { get; set; } = null!;
+        public ApplicationUser TaggedUser { get; set; } = null!;
+    }
+
+    public class HiddenMessage
+    {
+        public int Id { get; set; }
+        public int MessageId { get; set; }
+        public string UserId { get; set; } = string.Empty;
+        public DateTime HiddenAt { get; set; } = DateTime.UtcNow;
+
+        public ChatMessage Message { get; set; } = null!;
         public ApplicationUser User { get; set; } = null!;
     }
 

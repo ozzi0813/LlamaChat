@@ -2,7 +2,6 @@ using BlazorFrontend.Models;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.JSInterop;
 using System.Net.Http.Json;
-using System.Text.Json;
 
 namespace BlazorFrontend.Services
 {
@@ -18,18 +17,18 @@ namespace BlazorFrontend.Services
             _logger = logger;
         }
 
-        public async Task<ApiResponse> UpdateLlamaIdAsync(string llamaId)
+        public async Task<ApiResponse<object>> UpdateLlamaIdAsync(string llamaId)
         {
             try
             {
                 if (!await AddAuthHeaderAsync())
-                    return new ApiResponse { Success = false, Message = "Authentication required" };
+                    return new ApiResponse<object> { Success = false, Message = "Authentication required" };
 
                 var request = new { llamaId };
                 var response = await _httpClient.PutAsJsonAsync("api/user/update-llamaid", request);
 
-                var result = await response.Content.ReadFromJsonAsync<ApiResponse>();
-                return result ?? new ApiResponse
+                var result = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();
+                return result ?? new ApiResponse<object>
                 {
                     Success = response.IsSuccessStatusCode,
                     Message = response.IsSuccessStatusCode ? "Оновлено" : "Помилка оновлення"
@@ -38,7 +37,7 @@ namespace BlazorFrontend.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "UpdateLlamaId error");
-                return new ApiResponse { Success = false, Message = $"Помилка мережі: {ex.Message}" };
+                return new ApiResponse<object> { Success = false, Message = $"Помилка мережі: {ex.Message}" };
             }
         }
 
@@ -53,7 +52,7 @@ namespace BlazorFrontend.Services
 
                 if (response.IsSuccessStatusCode)
                 {
-                    var result = await response.Content.ReadFromJsonAsync<ApiResponse<UserInfo>>();
+                    var result = await response.Content.ReadFromJsonAsync<ApiResponse<UserDto>>();
                     if (result?.Success == true && result.Data != null)
                     {
                         return new UpdateProfileResponse
@@ -70,7 +69,7 @@ namespace BlazorFrontend.Services
                     };
                 }
 
-                var error = await response.Content.ReadFromJsonAsync<ApiResponse>();
+                var error = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();
                 return new UpdateProfileResponse
                 {
                     Success = false,
@@ -84,30 +83,30 @@ namespace BlazorFrontend.Services
             }
         }
 
-        public async Task<List<UserSearchResult>> SearchUsersAsync(string searchTerm)
+        public async Task<List<UserDto>> SearchUsersAsync(string searchTerm)
         {
             try
             {
                 if (!await AddAuthHeaderAsync())
-                    return new List<UserSearchResult>();
+                    return new List<UserDto>();
 
                 var response = await _httpClient.GetAsync($"api/user/search-users?searchTerm={Uri.EscapeDataString(searchTerm)}");
 
                 if (response.IsSuccessStatusCode)
                 {
-                    var result = await response.Content.ReadFromJsonAsync<ApiResponse<List<UserSearchResult>>>();
-                    return result?.Data ?? new List<UserSearchResult>();
+                    var result = await response.Content.ReadFromJsonAsync<ApiResponse<List<UserDto>>>();
+                    return result?.Data ?? new List<UserDto>();
                 }
-                return new List<UserSearchResult>();
+                return new List<UserDto>();
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "SearchUsers error");
-                return new List<UserSearchResult>();
+                return new List<UserDto>();
             }
         }
 
-        public async Task<UserSearchResult?> GetUserByLlamaIdAsync(string llamaId)
+        public async Task<UserDto?> GetUserByLlamaIdAsync(string llamaId)
         {
             try
             {
@@ -118,7 +117,7 @@ namespace BlazorFrontend.Services
 
                 if (response.IsSuccessStatusCode)
                 {
-                    var result = await response.Content.ReadFromJsonAsync<ApiResponse<UserSearchResult>>();
+                    var result = await response.Content.ReadFromJsonAsync<ApiResponse<UserDto>>();
                     return result?.Data;
                 }
                 return null;
@@ -197,34 +196,23 @@ namespace BlazorFrontend.Services
             return $"{baseUrl}/api/avatar/{fileName}";
         }
 
-        public async Task<UserProfileResponse> GetUserProfileAsync(string userId)
+        public async Task<ApiResponse<UserDto>> GetUserProfileAsync(string userId)
         {
             try
             {
                 if (!await AddAuthHeaderAsync())
-                    return new UserProfileResponse { Success = false, Message = "Не вдалося авторизуватися" };
+                    return new ApiResponse<UserDto> { Success = false, Message = "Не вдалося авторизуватися" };
 
                 var response = await _httpClient.GetAsync($"api/user/profile/{userId}");
 
                 if (response.IsSuccessStatusCode)
                 {
-                    var apiResponse = await response.Content.ReadFromJsonAsync<ApiResponse<UserProfileDto>>();
+                    var apiResponse = await response.Content.ReadFromJsonAsync<ApiResponse<UserDto>>();
                     if (apiResponse?.Success == true && apiResponse.Data != null)
                     {
-                        return new UserProfileResponse
-                        {
-                            Success = true,
-                            Id = apiResponse.Data.Id,
-                            Email = apiResponse.Data.Email,
-                            FirstName = apiResponse.Data.FirstName,
-                            LastName = apiResponse.Data.LastName,
-                            LlamaId = apiResponse.Data.LlamaId,
-                            PhoneNumber = apiResponse.Data.PhoneNumber,
-                            Bio = apiResponse.Data.Bio,
-                            AvatarPath = apiResponse.Data.AvatarPath
-                        };
+                        return apiResponse;
                     }
-                    return new UserProfileResponse
+                    return new ApiResponse<UserDto>
                     {
                         Success = false,
                         Message = apiResponse?.Message ?? "Не вдалося отримати профіль"
@@ -234,7 +222,7 @@ namespace BlazorFrontend.Services
                 {
                     var errorContent = await response.Content.ReadAsStringAsync();
                     _logger.LogError("GetUserProfile error: {StatusCode} - {ErrorContent}", response.StatusCode, errorContent);
-                    return new UserProfileResponse
+                    return new ApiResponse<UserDto>
                     {
                         Success = false,
                         Message = $"Помилка сервера: {response.StatusCode}"
@@ -244,7 +232,7 @@ namespace BlazorFrontend.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "GetUserProfile exception");
-                return new UserProfileResponse { Success = false, Message = $"Помилка: {ex.Message}" };
+                return new ApiResponse<UserDto> { Success = false, Message = $"Помилка: {ex.Message}" };
             }
         }
     }
