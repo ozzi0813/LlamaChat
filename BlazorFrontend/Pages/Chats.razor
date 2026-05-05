@@ -905,27 +905,36 @@
         });
     }
 
-    private void HandleMessageDeleted(ChatMessageResponse message)
+private void HandleMessageDeleted(ChatMessageResponse message)
+{
+    _ = InvokeAsync(() =>
     {
-        _ = InvokeAsync(() =>
+        try
         {
-            try
+            var existingMessage = messages.FirstOrDefault(m => m.Id == message.Id);
+            if (existingMessage != null)
             {
-                var existingMessage = messages.FirstOrDefault(m => m.Id == message.Id);
-                if (existingMessage != null)
+                existingMessage.IsDeleted = message.IsDeleted;
+                existingMessage.DeletedForMe = message.DeletedForMe;
+                
+                if (message.IsDeleted || message.DeletedForMe)
+                {
+                    existingMessage.Content = "Це повідомлення було видалено";
+                    existingMessage.ImageUrl = null; // Прибираємо картинку, якщо вона була
+                }
+                else
                 {
                     existingMessage.Content = message.Content;
-                    existingMessage.IsDeleted = message.IsDeleted;
-                    existingMessage.DeletedForMe = message.DeletedForMe;
                 }
-                StateHasChanged();
             }
-            catch (Exception ex)
-            {
-                _logger?.LogError(ex, "Помилка обробки видаленого повідомлення");
-            }
-        });
-    }
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "Помилка обробки видаленого повідомлення");
+        }
+    });
+}
 
     private void HandleErrorReceived(string error)
     {

@@ -22,9 +22,9 @@ if (string.IsNullOrEmpty(connectionString))
     throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
 }
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
-    options.UseSqlServer(connectionString));
+    options.UseSqlServer(connectionString, o =>
+        o.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
 
-// Змінено з AddIdentity на AddIdentityCore, щоб уникнути прив'язки ролей
 builder.Services.AddIdentityCore<ApplicationUser>(options =>
 {
     options.Password.RequiredLength = 6;
@@ -125,12 +125,12 @@ using (var scope = app.Services.CreateScope())
     try
     {
         var context = services.GetRequiredService<ApplicationDbContext>();
-        var userManager = services.GetRequiredService<UserManager<ApplicationUser>>();
-
-        // Видалено var roleManager = services.GetRequiredService<RoleManager<IdentityRole>>();
 
         context.Database.Migrate();
-        Console.WriteLine("Database initialized successfully");
+
+        await SeedData.Initialize(services);
+
+        Console.WriteLine("Database initialized and seeded successfully");
     }
     catch (Exception ex)
     {
